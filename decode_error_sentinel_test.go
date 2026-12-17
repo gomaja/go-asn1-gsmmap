@@ -4,9 +4,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map/runtime"
 	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map/runtime/ber"
 )
 
@@ -214,8 +216,10 @@ func TestParseRestrictedOpenValueSentinel(t *testing.T) {
 		name, privateExtType, unknownAddition, opaquePDP string
 		accept                                           bool
 	}{
-		// GeneralizedTime admits second 60, a leap second (X.680 (02/2021)
-		// §§3.7 h), 46.3 a) 2)); UTCTime seconds stay 00–59 (§47.3 b) 2)).
+		// The accepted zoned GeneralizedTime examples all fall within the
+		// leap second at the end of 31 December 2016 UTC (ITU-R TF.460-6
+		// Annex 1 §§2.1–2.2).
+		// UTCTime seconds stay 00–59 (X.680 (02/2021) §47.3 b) 2)).
 		// BMPString, UniversalString and UTF8String exclude the 66
 		// noncharacters (X.680 §§2, 41.6, 41.15, 41.16; Unicode 3.2.0, UAX #27
 		// D7b); their neighbours and U+2FFFD, which is not one, stay valid.
@@ -705,6 +709,94 @@ func TestParseRestrictedOpenValueSentinel(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// X.680 (02/2021) §46.3 and ITU-R TF.460-6 Annex 1 §§2.1–2.2.
+// Only zoned values identify a UTC minute. The codec checks the position
+// of second 60 without consulting a list of announced leap seconds.
+func TestOpenGeneralizedTimeLeapSecond(t *testing.T) {
+	// All lengths fit the short form. A constructed GeneralizedTime uses
+	// OCTET STRING segments (X.690 (02/2021) §§8.23.6, 8.25).
+	tlv := func(tag byte, body []byte) []byte {
+		t.Helper()
+		if len(body) >= 128 {
+			t.Fatalf("short-form TLV length required, got %d", len(body))
+		}
+		return append([]byte{tag, byte(len(body))}, body...)
+	}
+	for _, tc := range []struct {
+		text   string
+		split  int
+		accept bool
+	}{
+		{"20260630235960Z", 0, true},
+		{"20161231235960.5Z", 0, true},
+		{"20170101005960+0100", 0, true},
+		{"20161231185960-0500", 0, true},
+		{"20160701052960+0530", 15, true}, // split after the sign
+		{"20160301005960+0100", 0, true},  // 29 February UTC
+		{"20150301005960+0100", 0, true},  // 28 February UTC
+		{"20150228235960+0000", 0, true},
+		{"20160229235960-0000", 0, true},
+		{"20260715120060", 0, true},
+		{"20260715120060Z", 0, false},
+		{"20260715235960Z", 0, false},
+		{"20260630120060Z", 0, false},
+		{"20260630235960+0200", 0, false}, // 21:59 UTC
+		{"20160228235960Z", 0, false},     // February has another day
+		{"20150301235960Z", 0, false},
+		{"20161231185960-0430", 0, false},
+		{"20160701052960.5+0500", 13, false}, // split second 60
+		{"20170101005960+0000", 0, false},
+		{"20170101005960-0000", 0, false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			text := []byte(tc.text)
+			value := tlv(0x18, text)
+			if i := tc.split; i != 0 {
+				value = tlv(0x38, slices.Concat(tlv(0x04, text[:i]), tlv(0x04, text[i:])))
+			}
+			// One private extension with extId 1.2.3.4 and the time as extType.
+			ext := tlv(0xa0, tlv(0x30, slices.Concat(mustHex(t, "06032a0304"), value)))
+			sri := tlv(0x30, slices.Concat(mustHex(t, toleranceSriValid)[2:], tlv(0xa6, ext)))
+			t.Run("strict", func(t *testing.T) {
+				got, err := ParseSriSm(sri)
+				checkOpenTime(t, got != nil, err, tc.accept)
+			})
+			t.Run("tolerant", func(t *testing.T) {
+				var violations []Violation
+				got, err := ParseSriSm(sri, WithTolerance(&violations))
+				if len(violations) != 0 {
+					t.Errorf("unexpected violations: %+v", violations)
+				}
+				checkOpenTime(t, got != nil, err, tc.accept)
+			})
+			if !tc.accept {
+				t.Run("Marshal", func(t *testing.T) {
+					entry := tlv(0x30, slices.Concat(mustHex(t, "8001018202f121"), tlv(0xb1, ext)))
+					in := AnyTimeInterrogationRes{SubscriberInfo: SubscriberInfo{PsSubscriberState: &PsSubscriberState{
+						PsPDPActiveReachableForPaging: []HexBytes{entry},
+					}}}
+					out, err := in.Marshal()
+					checkOpenTime(t, out != nil, err, false)
+				})
+			}
+		})
+	}
+}
+
+func checkOpenTime(t *testing.T, hasValue bool, err error, accept bool) {
+	t.Helper()
+	if accept {
+		if !hasValue || err != nil {
+			t.Fatalf("want a value, got value present = %t, err = %v", hasValue, err)
+		}
+		return
+	}
+	var element *ber.ElementError
+	if hasValue || !errors.As(err, &element) || !errors.Is(element, ber.ErrInvalidValue) || !errors.Is(element, runtime.ErrTimeSyntax) {
+		t.Fatalf("want no value and *ber.ElementError wrapping ErrInvalidValue and ErrTimeSyntax, got value present = %t, err = %v", hasValue, err)
 	}
 }
 
