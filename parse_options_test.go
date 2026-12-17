@@ -790,8 +790,9 @@ func TestParseToleranceOpenStringControls(t *testing.T) {
 	}
 }
 
-// A GeneralizedTime leap second in an open value (X.680 (02/2021) §§3.7 h),
-// 46.3 a) 2)) parses in both modes, with no report.
+// A correctly positioned GeneralizedTime leap second in an open value (X.680
+// (02/2021) §§3.7 h), 46.3; ITU-R TF.460-6 Annex 1 §§2.1–2.2) parses in both
+// modes, with no report.
 func TestParseToleranceOpenLeapSecond(t *testing.T) {
 	// Payload 17=2+15; private SEQUENCE content 5+17=22, list TLV 26, container TLV 28.
 	// Message contents: SRI 21+28=49, MO 19+28=47, MT 31+28=59 octets.
