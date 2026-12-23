@@ -1,6 +1,7 @@
 package gsmmap
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"testing"
@@ -51,32 +52,96 @@ func TestMtFsmMarshalRejectsMoTPDU(t *testing.T) {
 	}
 }
 
-func TestMtFsmMarshalAcceptsSubmitReportTPDU(t *testing.T) {
-	msg := &MtFsm{
-		SmRpDa: SmRpDa{IMSI: "228519273200607"},
-		SmRpOa: SmRpOa{ServiceCentreAddressOA: "2348090000330"},
-		// An SMS-SUBMIT-REPORT for RP-ACK, which has no TP-FCS
-		// (3GPP TS 23.040 Section 9.2.2.2a).
-		TPDU: tpdu.TPDU{
-			Direction:  tpdu.MT,
-			RPMessage:  tpdu.RPAck,
-			FirstOctet: 0x01,
-			SCTS: tpdu.Timestamp{
-				Time: time.Date(2015, time.May, 17, 23, 02, 50, 0, time.FixedZone("SCTS", 8*3600)),
-			},
-		},
+func TestMtFsmRejectsSubmitReportTPDU(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		rp   tpdu.RPMessage
+		fcs  byte
+	}{
+		{"RP-ACK", tpdu.RPAck, 0}, {"RP-ERROR", tpdu.RPError, 0xff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := knownMtFsm(t)
+			arg, err := convertMtFsmToArg(msg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg.TPDU = tpdu.TPDU{
+				Direction: tpdu.MT, RPMessage: tc.rp, FCS: tc.fcs, FirstOctet: 1,
+				SCTS: tpdu.Timestamp{Time: time.Date(2015, time.May, 17, 23, 2, 50, 0, time.UTC)},
+			}
+			arg.SmRPUI, err = msg.TPDU.MarshalBinary()
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire, err := arg.MarshalBER()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if data, err := msg.Marshal(); data != nil || !errors.Is(err, ErrMtFsmUnexpectedTPDUType) {
+				t.Errorf("Marshal: %x %v", data, err)
+			}
+			if got, err := ParseMtFsm(wire); got != nil || !errors.Is(err, ErrMtFsmUnexpectedTPDUType) {
+				t.Errorf("ParseMtFsm: %v %v", got, err)
+			}
+		})
 	}
+}
 
-	data, err := msg.Marshal()
-	if err != nil {
-		t.Fatalf("Marshal: %v", err)
-	}
-
-	got, err := ParseMtFsm(data)
-	if err != nil {
-		t.Fatalf("ParseMtFsm: %v", err)
-	}
-	if got.TPDU.SmsType() != tpdu.SmsSubmitReport {
-		t.Fatalf("TPDU type: got %v, want %v", got.TPDU.SmsType(), tpdu.SmsSubmitReport)
+// TS 23.040 V19.0.0 §9.2.3.1. Build the inbound argument independently
+// of MtFsm.Marshal so that reserved and acknowledgement MTIs reach Parse.
+func TestMtFsmRawMTI(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mti  tpdu.FirstOctet
+	}{
+		{"00 deliver", 0}, {"01 submit report", 1}, {"10 status report", 2}, {"11 reserved", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := knownMtFsm(t)
+			arg, err := convertMtFsmToArg(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ts := tpdu.Timestamp{Time: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)}
+			switch tc.mti {
+			case 1:
+				m.TPDU = tpdu.TPDU{Direction: tpdu.MT, FirstOctet: 1, RPMessage: tpdu.RPAck, SCTS: ts}
+			case 2:
+				m.TPDU = tpdu.TPDU{Direction: tpdu.MT, FirstOctet: 2, RA: tpdu.Address{Addr: "12345"}, SCTS: ts, DT: ts}
+			default:
+				m.TPDU.FirstOctet = m.TPDU.FirstOctet&^3 | tc.mti
+			}
+			arg.SmRPUI, err = m.TPDU.MarshalBinary()
+			if err != nil || tpdu.FirstOctet(arg.SmRPUI[0])&3 != tc.mti {
+				t.Fatalf("fixture %x, %v", arg.SmRPUI, err)
+			}
+			wire, err := arg.MarshalBER()
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent, err := m.Marshal()
+			if tc.mti == 1 || tc.mti == 3 {
+				if sent != nil || !errors.Is(err, ErrMtFsmUnexpectedTPDUType) {
+					t.Errorf("Marshal: %x, %v", sent, err)
+				}
+			} else if err != nil || !bytes.Equal(sent, wire) {
+				t.Errorf("Marshal: %x, %v, want %x", sent, err, wire)
+			}
+			got, err := ParseMtFsm(wire)
+			if tc.mti == 1 {
+				if got != nil || !errors.Is(err, ErrMtFsmUnexpectedTPDUType) {
+					t.Fatalf("ParseMtFsm: %v, %v", got, err)
+				}
+				return
+			}
+			want := tpdu.SmsDeliver
+			if tc.mti == 2 {
+				want = tpdu.SmsStatusReport
+			}
+			if err != nil || got.TPDU.SmsType() != want || got.TPDU.FirstOctet != m.TPDU.FirstOctet {
+				t.Fatalf("ParseMtFsm: %v, %v", got, err)
+			}
+		})
 	}
 }

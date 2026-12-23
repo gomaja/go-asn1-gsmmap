@@ -147,15 +147,10 @@ func semIMSICases() []semIdentityCase {
 				v, err := ParseSriSm(d)
 				return semField(v, err, func() string { return v.IMSI })
 			}},
-		{"SriSm HLR-Id",
-			func(_ *testing.T, id string) ([]byte, error) {
-				return (&SriSm{
-					MSISDN: msisdn, ServiceCentreAddress: sca, SmRpPri: true,
-					CorrelationID: &SriSmCorrelationID{HlrID: id, SipUriB: HexBytes("sip:b@example.com")},
-				}).Marshal()
-			},
+		{"MoFsm HLR-Id",
+			func(t *testing.T, id string) ([]byte, error) { return correlatedMO(t, id).Marshal() },
 			func(d []byte) (string, error) {
-				v, err := ParseSriSm(d)
+				v, err := ParseMoFsm(d)
 				return semField(v, err, func() string { return v.CorrelationID.HlrID })
 			}},
 		{"SriSmRes",

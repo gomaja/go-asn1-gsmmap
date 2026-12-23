@@ -40,7 +40,7 @@ func TestInt64FromBigInt(t *testing.T) {
 
 // TS 29.002 V19.1.0 §17.7.8: CorrelationID's SIP URI A is optional.
 func TestSharedCorrelationOptional(t *testing.T) {
-	in := &SriSm{MSISDN: "12345", ServiceCentreAddress: "67890", CorrelationID: &SriSmCorrelationID{SipUriB: HexBytes("sip:b@example")}}
+	in := &SriSm{MSISDN: "000000000000000", MSISDNNature: 0x10, MSISDNPlan: 1, ServiceCentreAddress: "67890", IMSI: "204080", CorrelationID: &SriSmCorrelationID{SipUriB: HexBytes("sip:b@example")}}
 	data, err := in.Marshal()
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)

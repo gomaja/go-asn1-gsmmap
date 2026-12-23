@@ -78,12 +78,6 @@ func TestParseInsertSubscriberDataIMSIDigits(t *testing.T) {
 }
 
 func TestCorrelationIDHlrIDDigits(t *testing.T) {
-	sriSm := func(hlr string) *SriSm {
-		return &SriSm{
-			MSISDN: "31612345678", ServiceCentreAddress: "31600000001", SmRpPri: true,
-			CorrelationID: &SriSmCorrelationID{HlrID: hlr, SipUriB: HexBytes("sip:b@example.com")},
-		}
-	}
 	for _, tc := range []struct {
 		hlr  string
 		want error
@@ -95,16 +89,16 @@ func TestCorrelationIDHlrIDDigits(t *testing.T) {
 		{"20408a", identity.ErrNotDigits},
 	} {
 		t.Run("Marshal "+tc.hlr, func(t *testing.T) {
-			data, err := sriSm(tc.hlr).Marshal()
+			data, err := correlatedMO(t, tc.hlr).Marshal()
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Marshal: err = %v, want %v", err, tc.want)
 			}
 			if err != nil {
 				return
 			}
-			got, err := ParseSriSm(data)
+			got, err := ParseMoFsm(data)
 			if err != nil {
-				t.Fatalf("ParseSriSm: %v", err)
+				t.Fatalf("ParseMoFsm: %v", err)
 			}
 			if got.CorrelationID.HlrID != tc.hlr {
 				t.Errorf("HlrID = %q, want %q", got.CorrelationID.HlrID, tc.hlr)
@@ -123,9 +117,9 @@ func TestCorrelationIDHlrIDDigits(t *testing.T) {
 		{"six digits", gsm_map.HLRId{0x02, 0x04, 0x08}, nil, "204080", nil},
 	} {
 		t.Run("Parse "+tc.name, func(t *testing.T) {
-			w, err := convertSriSmToArg(sriSm("204080"))
+			w, err := convertMoFsmToArg(correlatedMO(t, "204080"))
 			if err != nil {
-				t.Fatalf("convertSriSmToArg: %v", err)
+				t.Fatalf("convertMoFsmToArg: %v", err)
 			}
 			hlr := tc.hlr
 			w.CorrelationID.HlrId = &hlr
@@ -133,9 +127,9 @@ func TestCorrelationIDHlrIDDigits(t *testing.T) {
 			if err != nil {
 				t.Fatalf("MarshalBER: %v", err)
 			}
-			got, err := ParseSriSm(data)
+			got, err := ParseMoFsm(data)
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ParseSriSm: err = %v, want %v", err, tc.want)
+				t.Fatalf("ParseMoFsm: err = %v, want %v", err, tc.want)
 			}
 			if err != nil {
 				return

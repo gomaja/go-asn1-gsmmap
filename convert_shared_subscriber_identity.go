@@ -32,7 +32,7 @@ func convertSubscriberIdentityToWire(s SubscriberIdentity) (gsm_map.SubscriberId
 		}
 		return gsm_map.NewSubscriberIdentityImsi(imsiBytes), nil
 	}
-	msisdnBytes, err := encodeAddressField(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
+	msisdnBytes, err := encodeMSISDN(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
 	if err != nil {
 		return gsm_map.SubscriberIdentity{}, fmt.Errorf("encoding MSISDN: %w", err)
 	}

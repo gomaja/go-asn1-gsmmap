@@ -73,7 +73,7 @@ func convertInsertSubscriberDataArgToWire(a *InsertSubscriberDataArg) (*gsm_map.
 		out.Imsi = &v
 	}
 	if a.MSISDN != "" {
-		isdn, err := encodeAddressField(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
+		isdn, err := encodeMSISDN(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding MSISDN: %w", err)
 		}
@@ -265,7 +265,7 @@ func convertInsertSubscriberDataArgToWire(a *InsertSubscriberDataArg) (*gsm_map.
 		out.VplmnCsgSubscriptionDataList = l
 	}
 	if a.AdditionalMSISDN != "" {
-		isdn, err := encodeAddressField(a.AdditionalMSISDN, a.AdditionalMSISDNNature, a.AdditionalMSISDNPlan)
+		isdn, err := encodeMSISDN(a.AdditionalMSISDN, a.AdditionalMSISDNNature, a.AdditionalMSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding AdditionalMSISDN: %w", err)
 		}

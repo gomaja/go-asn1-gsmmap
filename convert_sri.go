@@ -29,7 +29,7 @@ func convertSriToArg(s *Sri) (*gsm_map.SendRoutingInfoArg, error) {
 		return nil, err
 	}
 
-	msisdn, err := encodeAddressField(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
+	msisdn, err := encodeMSISDN(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
 	if err != nil {
 		return nil, fmt.Errorf("encoding MSISDN: %w", err)
 	}
@@ -458,7 +458,7 @@ func convertSriResToRes(s *SriRes) (*gsm_map.SendRoutingInfoRes, error) {
 
 	// Msisdn
 	if s.MSISDN != "" {
-		enc, err := encodeAddressField(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
+		enc, err := encodeMSISDN(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding MSISDN: %w", err)
 		}

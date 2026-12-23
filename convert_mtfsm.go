@@ -5,11 +5,15 @@ import (
 
 	gsm_map "github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
 	sms "github.com/gomaja/go-sms"
+	"github.com/gomaja/go-sms/encoding/tpdu"
 )
 
 // --- MT-ForwardSM ---
 
 func convertMtFsmToArg(m *MtFsm) (*gsm_map.MTForwardSMArg, error) {
+	if m == nil {
+		return nil, ErrNilArgument
+	}
 	// sm-RP-DA and sm-RP-OA are non-OPTIONAL CHOICEs in MT-ForwardSM-Arg
 	// per 3GPP TS 29.002 v19.1.0 clause 17.7.6.
 	smRpDa, err := convertSmRpDaToWire(&m.SmRpDa)
@@ -21,6 +25,15 @@ func convertMtFsmToArg(m *MtFsm) (*gsm_map.MTForwardSMArg, error) {
 		return nil, err
 	}
 
+	// TS 29.002 V19.1.0 §12.9.3. Subsequent transfers omit both addresses.
+	if m.SmRpDa.ServiceCentreAddressDA != "" || m.SmRpOa.MSISDN != "" || m.SmRpDa.NoSmRpDa != m.SmRpOa.NoSmRpOa {
+		return nil, ErrMtFsmAddresses
+	}
+	// TS 23.040 V19.0.0 §9.2.3.1 reserves 11. Only receivers interpret
+	// it as SMS-DELIVER, so check the raw bits before SmsType maps them.
+	if m.TPDU.FirstOctet&0x03 == 0x03 {
+		return nil, fmt.Errorf("%w: reserved TP-MTI 11", ErrMtFsmUnexpectedTPDUType)
+	}
 	if err := validateMtForwardSMArgTPDU(m.TPDU); err != nil {
 		return nil, err
 	}
@@ -50,6 +63,10 @@ func convertMtFsmToArg(m *MtFsm) (*gsm_map.MTForwardSMArg, error) {
 	}
 	arg.SmsOverIPOnlyIndicator = boolToNullPtr(m.SmsOverIPOnlyIndicator)
 	if m.CorrelationID != nil {
+		// TS 29.002 V19.1.0 §12.9.3 carries the HLR-ID in SM RP DA's IMSI.
+		if m.CorrelationID.HlrID != "" || m.SmRpDa.IMSI == "" || len(m.CorrelationID.SipUriA) == 0 {
+			return nil, ErrCorrelationIDFields
+		}
 		cid, err := convertCorrelationIDToWire(m.CorrelationID)
 		if err != nil {
 			return nil, fmt.Errorf("encoding CorrelationID: %w", err)
@@ -57,10 +74,18 @@ func convertMtFsmToArg(m *MtFsm) (*gsm_map.MTForwardSMArg, error) {
 		arg.CorrelationID = cid
 	}
 	if len(m.MaximumRetransmissionTime) > 0 {
+		// TS 29.002 V19.1.0 §12.9.3, SMS-GMSC Address.
+		if m.SmsGmscAddress == "" {
+			return nil, ErrMtFsmMissingSmsGmscAddress
+		}
 		v := gsm_map.Time(m.MaximumRetransmissionTime)
 		arg.MaximumRetransmissionTime = &v
 	}
 	if m.SmsGmscAddress != "" {
+		// TS 29.002 V19.1.0 §12.9.3 applies whenever the address is sent.
+		if !validE164Digits(m.SmsGmscAddress) {
+			return nil, ErrMtFsmInvalidSmsGmscAddress
+		}
 		encoded, err := encodeAddressField(m.SmsGmscAddress, m.SmsGmscAddressNature, m.SmsGmscAddressPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding SmsGmscAddress: %w", err)
@@ -93,16 +118,19 @@ func convertArgToMtFsm(arg *gsm_map.MTForwardSMArg) (*MtFsm, error) {
 	}
 	mtFsm.SmRpOa = *oa
 
-	// Unmarshal TPDU
+	// Check TP-MTI before the decoder would have to guess the RP-ACK
+	// versus RP-ERROR layout of an inadmissible SMS-SUBMIT-REPORT.
+	if len(arg.SmRPUI) != 0 {
+		if err := validateMtForwardSMArgTPDU(tpdu.TPDU{Direction: tpdu.MT, FirstOctet: tpdu.FirstOctet(arg.SmRPUI[0])}); err != nil {
+			return nil, err
+		}
+	}
 	tpduResult, tpduErr := sms.Unmarshal(arg.SmRPUI, sms.AsMT)
 	if tpduErr != nil {
 		return nil, fmt.Errorf("unmarshaling TPDU: %w", tpduErr)
 	}
 	if tpduResult == nil {
 		return nil, fmt.Errorf("%w: unmarshaling TPDU: nil result", ErrTPDUDecodedNil)
-	}
-	if err := validateMtForwardSMArgTPDU(*tpduResult); err != nil {
-		return nil, err
 	}
 	mtFsm.TPDU = *tpduResult
 

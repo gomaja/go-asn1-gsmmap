@@ -23,7 +23,7 @@ func TestAreaRoundTrip(t *testing.T) {
 	}{
 		{"countryCode min", &Area{
 			AreaType:           AreaTypeCountryCode,
-			AreaIdentification: HexBytes{0x01, 0x02},
+			AreaIdentification: HexBytes{0x01, 0xf2},
 		}},
 		{"utranCellId max", &Area{
 			AreaType:           AreaTypeUtranCellId,
@@ -47,7 +47,7 @@ func TestAreaRoundTrip(t *testing.T) {
 func TestAreaOutOfRangeTypeRejected(t *testing.T) {
 	_, err := convertAreaToWire(&Area{
 		AreaType:           AreaType(99),
-		AreaIdentification: HexBytes{0x01, 0x02},
+		AreaIdentification: HexBytes{0x01, 0xf2},
 	})
 	if !errors.Is(err, ErrAreaTypeInvalid) {
 		t.Errorf("want ErrAreaTypeInvalid, got %v", err)
@@ -78,7 +78,7 @@ func TestAreaIdentificationSizeRejected(t *testing.T) {
 
 func TestAreaListRoundTrip(t *testing.T) {
 	in := AreaList{
-		{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}},
+		{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}},
 		{AreaType: AreaTypePlmnId, AreaIdentification: HexBytes{0x03, 0x04, 0x05}},
 	}
 	wire, err := convertAreaListToWire(in)
@@ -101,7 +101,7 @@ func TestAreaListEmptyRejected(t *testing.T) {
 func TestAreaListOversizedRejected(t *testing.T) {
 	tooMany := make(AreaList, 10+1)
 	for i := range tooMany {
-		tooMany[i] = Area{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}}
+		tooMany[i] = Area{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}}
 	}
 	_, err := strictWire(convertAreaListToWire(tooMany))
 	if !matchesConstraint(err, "areaList", "SIZE (1..10)") {
@@ -122,14 +122,14 @@ func TestAreaEventInfoRoundTrip(t *testing.T) {
 	}{
 		{"minimal", &AreaEventInfo{
 			AreaDefinition: AreaDefinition{
-				AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}}},
+				AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}}},
 			},
 		}},
 		{"full population", &AreaEventInfo{
 			AreaDefinition: AreaDefinition{
 				AreaList: AreaList{
 					{AreaType: AreaTypePlmnId, AreaIdentification: HexBytes{0x01, 0x02, 0x03}},
-					{AreaType: AreaTypeUtranCellId, AreaIdentification: HexBytes{0x04, 0x05, 0x06, 0x07}},
+					{AreaType: AreaTypeUtranCellId, AreaIdentification: HexBytes{0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a}},
 				},
 			},
 			OccurrenceInfo: &occ,
@@ -154,7 +154,7 @@ func TestAreaEventInfoIntervalTimeOutOfRangeRejected(t *testing.T) {
 	bad := IntervalTime(0) // below min
 	_, err := strictWire(convertAreaEventInfoToWire(&AreaEventInfo{
 		AreaDefinition: AreaDefinition{
-			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}}},
+			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}}},
 		},
 		IntervalTime: &bad,
 	}))
@@ -165,7 +165,7 @@ func TestAreaEventInfoIntervalTimeOutOfRangeRejected(t *testing.T) {
 	tooBig := IntervalTime(32767 + 1)
 	_, err = strictWire(convertAreaEventInfoToWire(&AreaEventInfo{
 		AreaDefinition: AreaDefinition{
-			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}}},
+			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}}},
 		},
 		IntervalTime: &tooBig,
 	}))
@@ -178,7 +178,7 @@ func TestAreaEventInfoOccurrenceInfoOutOfRangeRejected(t *testing.T) {
 	bad := OccurrenceInfo(99)
 	_, err := convertAreaEventInfoToWire(&AreaEventInfo{
 		AreaDefinition: AreaDefinition{
-			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}}},
+			AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}}},
 		},
 		OccurrenceInfo: &bad,
 	})
@@ -298,7 +298,7 @@ func TestReportingPLMNRoundTrip(t *testing.T) {
 
 func TestReportingPLMNInvalidPlmnIdRejected(t *testing.T) {
 	_, err := strictWire(convertReportingPLMNToWire(&ReportingPLMN{
-		PlmnId: HexBytes{0x01, 0x02}, // too short (must be exactly 3)
+		PlmnId: HexBytes{0x01, 0xf2}, // too short (must be exactly 3)
 	}))
 	if !matchesConstraint(err, "plmn-Id", "SIZE (3)") {
 		t.Errorf("want BER constraint error, got %v", err)

@@ -1,5 +1,5 @@
 // Test cases ported from go-gsmmap/parse_test.go.
-// These use real network captures as hex test vectors to validate
+// These use real network captures and labelled derived vectors to validate
 // BER parse/marshal round-trips against the original library.
 
 package gsmmap
@@ -12,6 +12,18 @@ import (
 	"github.com/gomaja/go-sms/encoding/tpdu"
 	"github.com/google/go-cmp/cmp"
 )
+
+func TestParseSriSmCapturedOverlengthMSISDN(t *testing.T) {
+	// Original non-DER capture. The last MSISDN octet 82 carries two digits.
+	wire := mustHex(t, "30188009915282051447720982810101820891328490001015f8")
+	got, err := ParseSriSm(wire)
+	if err != nil || got.MSISDN != "2528504174279028" {
+		t.Fatalf("ParseSriSm: %+v, %v", got, err)
+	}
+	if data, err := got.Marshal(); data != nil || !errors.Is(err, ErrMSISDNInvalid) {
+		t.Fatalf("Marshal: %x, %v", data, err)
+	}
+}
 
 func TestParseSriSm(t *testing.T) {
 	tests := []struct {
@@ -27,9 +39,10 @@ func TestParseSriSm(t *testing.T) {
 			matchMarshaledBytes: true,
 		},
 		{
-			name: "Valid SRI SM - nonDER",
+			name: "Derived 15-digit SRI SM - nonDER",
+			// Derived from the capture above by replacing 82 with f2 (filler).
 			// msisdn is ISDN-AddressString SIZE (1..9), TS 29.002 §17.7.8; sm-RP-PRI TRUE=0x01 is non-DER.
-			hexString:           "30188009915282051447720982810101820891328490001015f8",
+			hexString:           "301880099152820514477209f2810101820891328490001015f8",
 			expectError:         false,
 			matchMarshaledBytes: false,
 		},

@@ -110,11 +110,16 @@ func convertWireToServingNodeAddress(w *gsm_map.ServingNodeAddress) (*ServingNod
 // CellIdOrSai CHOICE codec (CGI/SAI 7 octets vs LAI 5 octets)
 // ============================================================================
 
-func convertCellIdOrSaiToWire(cgi, lai HexBytes) (*gsm_map.CellGlobalIdOrServiceAreaIdOrLAI, error) {
+func convertCellIdOrSaiToWire(cgi, lai HexBytes, saiPresent bool) (*gsm_map.CellGlobalIdOrServiceAreaIdOrLAI, error) {
 	cgiSet := len(cgi) > 0
 	laiSet := len(lai) > 0
 	if cgiSet && laiSet {
 		return nil, ErrCellGlobalIdOrServiceAreaIdOrLAIMultipleAlternatives
+	}
+	// TS 29.002 V19.1.0 §§17.7.1, 17.7.13: sai-Present identifies
+	// the seven-octet alternative as a service area identity.
+	if saiPresent && len(cgi) != 7 {
+		return nil, ErrSAIPresentWithoutSAI
 	}
 	if !cgiSet && !laiSet {
 		return nil, nil
@@ -218,7 +223,7 @@ func convertProvideSubscriberLocationResToWire(r *ProvideSubscriberLocationRes) 
 		out.UtranPositioningData = &v
 	}
 
-	cellChoice, err := convertCellIdOrSaiToWire(r.CellGlobalId, r.LAI)
+	cellChoice, err := convertCellIdOrSaiToWire(r.CellGlobalId, r.LAI, r.SaiPresent)
 	if err != nil {
 		return nil, fmt.Errorf("ProvideSubscriberLocationRes.CellIdOrSai: %w", err)
 	}

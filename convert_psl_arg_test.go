@@ -107,7 +107,7 @@ func TestProvideSubscriberLocationArgFullPopulationRoundTrip(t *testing.T) {
 		AreaEventInfo: &AreaEventInfo{
 			AreaDefinition: AreaDefinition{
 				AreaList: AreaList{
-					{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0x02}},
+					{AreaType: AreaTypeCountryCode, AreaIdentification: HexBytes{0x01, 0xf2}},
 				},
 			},
 			OccurrenceInfo: &occ,

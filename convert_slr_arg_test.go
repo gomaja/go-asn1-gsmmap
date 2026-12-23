@@ -96,6 +96,7 @@ func TestSLRArgRoundTrip(t *testing.T) {
 			HGmlcAddress:              "192.0.2.10",
 			LcsServiceTypeID:          &svcType,
 			SaiPresent:                true,
+			CellGlobalId:              HexBytes{0x21, 0xf3, 0x54, 1, 2, 3, 4},
 			PseudonymIndicator:        true,
 			MoLrShortCircuitIndicator: true,
 		}},

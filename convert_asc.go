@@ -12,6 +12,9 @@ import (
 // the wire-level gsm_map.AlertServiceCentreArg. The response carries no
 // parameters so there is no matching -ToRes helper.
 func convertAlertServiceCentreToArg(a *AlertServiceCentre) (*gsm_map.AlertServiceCentreArg, error) {
+	if a == nil {
+		return nil, ErrNilArgument
+	}
 	if a.MSISDN == "" {
 		return nil, ErrAscMissingMSISDN
 	}
@@ -19,7 +22,7 @@ func convertAlertServiceCentreToArg(a *AlertServiceCentre) (*gsm_map.AlertServic
 		return nil, ErrAscMissingServiceCentreAddress
 	}
 
-	msisdn, err := encodeAddressField(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
+	msisdn, err := encodeMSISDN(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
 	if err != nil {
 		return nil, fmt.Errorf("encoding MSISDN: %w", err)
 	}
@@ -42,8 +45,18 @@ func convertAlertServiceCentreToArg(a *AlertServiceCentre) (*gsm_map.AlertServic
 		arg.Imsi = &v
 	}
 
+	// TS 29.002 V19.1.0 §12.5.3 excludes these two groups of fields
+	// from the opposite interface, even when the alert event is absent.
+	hlr := a.CorrelationID != nil || len(a.MaximumUeAvailabilityTime) != 0
+	servingNode := a.SmsGmscAlertEvent != nil || a.SmsGmscDiameterAddress != nil ||
+		a.NewSGSNNumber != "" || a.NewSGSNDiameterAddress != nil ||
+		a.NewMMENumber != "" || a.NewMMEDiameterAddress != nil || a.NewMSCNumber != ""
+	if hlr && servingNode {
+		return nil, ErrAscConflictingInterfaces
+	}
+
 	if a.CorrelationID != nil {
-		cid, err := convertCorrelationIDToWire(a.CorrelationID)
+		cid, err := convertDestinationCorrelationID(a.CorrelationID, a.MSISDN)
 		if err != nil {
 			return nil, fmt.Errorf("CorrelationID: %w", err)
 		}

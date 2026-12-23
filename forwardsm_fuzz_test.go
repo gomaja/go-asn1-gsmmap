@@ -48,7 +48,7 @@ func FuzzParseMtFsm(f *testing.F) {
 		if err != nil {
 			t.Fatalf("re-parsing marshalled MtFsm: %v", err)
 		}
-		if diff := cmp.Diff(m, again, equateTPDU); diff != "" {
+		if diff := cmp.Diff(m, again, equateTPDU, dummyAddressDefaults); diff != "" {
 			t.Fatalf("MtFsm round trip (-first +second):\n%s", diff)
 		}
 	})
@@ -71,7 +71,7 @@ func FuzzParseMoFsm(f *testing.F) {
 		if err != nil {
 			t.Fatalf("re-parsing marshalled MoFsm: %v", err)
 		}
-		if diff := cmp.Diff(m, again, equateTPDU); diff != "" {
+		if diff := cmp.Diff(m, again, equateTPDU, dummyAddressDefaults); diff != "" {
 			t.Fatalf("MoFsm round trip (-first +second):\n%s", diff)
 		}
 	})

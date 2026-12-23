@@ -18,7 +18,8 @@ var componentFuzzContexts = []OID{
 }
 
 // FuzzComponentCodec checks that a parsed value marshals, that the output
-// parses, and that a second Marshal returns the same octets. The one Marshal
+// parses, and that a second Marshal returns the same octets. Apart from
+// sender-only USSD applicability (§§11.9–11.11), the only Marshal
 // failure it accepts is go-asn1's documented refusal of an unknown addition
 // that needs schema-dependent repair (runtime/ber WithoutBERReplay); see
 // TestComponentOpaqueAdditionNeedsRepair.
@@ -90,6 +91,9 @@ func FuzzComponentCodec(f *testing.F) {
 		}
 		first, err := componentMarshal(c, r, op, code, value)
 		if err != nil {
+			if errors.Is(err, ErrUSSDArgumentFields) {
+				return
+			}
 			if errors.Is(err, ber.ErrInvalidValue) && strings.Contains(err.Error(), "opaque element requires a typed value for canonical repair") {
 				return
 			}

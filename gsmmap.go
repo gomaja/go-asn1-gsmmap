@@ -66,7 +66,12 @@ const (
 	SmDeliveryOnlyMCCMNCRequested SmDeliveryNotIntended = gsm_map.SMDeliveryNotIntendedOnlyMCCMNCRequested
 )
 
-// SriSmCorrelationID corresponds to CorrelationID SEQUENCE.
+// SriSmCorrelationID corresponds to CorrelationID. For sending, SRI-SM,
+// ReportSM-DeliveryStatus and AlertServiceCentre use SipUriB alone
+// with the dummy MSISDN (15 zeros, international ISDN).
+// MO-ForwardSM requires all three fields and an unsuccessful outcome.
+// MT-ForwardSM requires both SIP URIs and carries the HLR-ID in SmRpDa.IMSI.
+// See TS 29.002 V19.1.0 §§12.1.3, 12.2.3, 12.3.3, 12.5.3 and 12.9.3.
 type SriSmCorrelationID struct {
 	HlrID   string   // HLR-Id digits as received, optional ("" = absent); HLR-Id ::= IMSI, see identityIMSI
 	SipUriA HexBytes // SIP-URI, optional
@@ -113,7 +118,7 @@ type SriSm struct {
 	SmRpSmea                HexBytes               // [9] SM-RP-SMEA: 1..12 octets (address per 3GPP TS 23.040)
 	SmDeliveryNotIntended   *SmDeliveryNotIntended // [10] ENUMERATED
 	IpSmGwGuidanceIndicator bool                   // [11] NULL
-	IMSI                    string                 // [12] optional IMSI for delivery control
+	IMSI                    string                 // [12] IMSI or HLR-ID, required with the dummy MSISDN (§12.1.3)
 	SingleAttemptDelivery   bool                   // [13] NULL
 	T4TriggerIndicator      bool                   // [14] NULL
 	CorrelationID           *SriSmCorrelationID    // [15] SEQUENCE
@@ -168,8 +173,8 @@ type LocationInfoWithLMSI struct {
 // MtFsm represents a Mobile Terminated Forward Short Message (opCode 44).
 type MtFsm struct {
 	// SmRpDa and SmRpOa are the mandatory SM-RP-DA and SM-RP-OA CHOICEs of
-	// MT-ForwardSM-Arg (3GPP TS 29.002 v19.1.0 clause 17.7.6). Exactly one
-	// alternative of each must be set.
+	// MT-ForwardSM-Arg (TS 29.002 §§12.9.3, 17.7.6). Use IMSI or LMSI
+	// with ServiceCentreAddressOA, or both NoSmRp flags on subsequent transfers.
 	SmRpDa SmRpDa
 	SmRpOa SmRpOa
 
@@ -230,8 +235,8 @@ type SmRpOa struct {
 // MoFsm represents a Mobile Originated Forward Short Message (opCode 46).
 type MoFsm struct {
 	// SmRpDa and SmRpOa are the mandatory SM-RP-DA and SM-RP-OA CHOICEs of
-	// MO-ForwardSM-Arg (3GPP TS 29.002 v19.1.0 clause 17.7.6). Exactly one
-	// alternative of each must be set.
+	// MO-ForwardSM-Arg (TS 29.002 §§12.2.3, 17.7.6). Use
+	// ServiceCentreAddressDA and MSISDN.
 	SmRpDa SmRpDa
 	SmRpOa SmRpOa
 
@@ -1642,7 +1647,7 @@ type ReportSMDeliveryStatus struct {
 	DeliveryOutcomeIndicator               bool                // [3] NULL — AdditionalSMDeliveryOutcome is for GPRS
 	AdditionalSMDeliveryOutcome            *SmDeliveryOutcome  // [4]
 	AdditionalAbsentSubscriberDiagnosticSM *int                // [5] 0..255
-	IMSI                                   string              // [9] TBCD digits
+	IMSI                                   string              // [9] IMSI or HLR-ID, required with the dummy MSISDN (§12.3.3)
 	SingleAttemptDelivery                  bool                // [10] NULL
 	CorrelationID                          *SriSmCorrelationID // [11] (reuses SRI-SM type)
 
@@ -4815,6 +4820,25 @@ var (
 	// (3). 3GPP TS 29.002 V19.1.0 §17.7.8 ProtocolId: "Value 3 is reserved
 	// and must not be used". The value is listed, so Parse keeps it.
 	ErrProtocolIDReserved = errors.New("externalSignalInfo: ProtocolID gsm-BSSMAP(3) is reserved and must not be used per 3GPP TS 29.002 V19.1.0 §17.7.8")
+
+	ErrNilArgument                  = errors.New("nil MAP argument")
+	ErrMoFsmAddresses               = errors.New("moFsm: expected service centre destination and MSISDN originator")
+	ErrMtFsmAddresses               = errors.New("mtFsm: expected IMSI or LMSI destination and service centre originator, or both addresses omitted")
+	ErrCorrelationIDFields          = errors.New("correlationID: fields inconsistent with SMS operation")
+	ErrMoFsmCorrelationOutcome      = errors.New("moFsm: correlation requires an unsuccessful delivery outcome")
+	ErrMtFsmMissingSmsGmscAddress   = errors.New("mtFsm: maximum retransmission time requires SMS-GMSC address")
+	ErrMtFsmInvalidSmsGmscAddress   = errors.New("mtFsm: SMS-GMSC address must contain 1 to 15 decimal digits")
+	ErrAscConflictingInterfaces     = errors.New("alertServiceCentre: mixed HLR and serving node fields")
+	ErrSingleAttemptDeliveryOutcome = errors.New("reportSMDeliveryStatus: single attempt requires unsuccessful delivery")
+	ErrMSISDNInvalid                = errors.New("MSISDN must contain 1 to 15 decimal digits")
+	ErrSaiAdditionalVectorsNode     = errors.New("sendAuthenticationInfo: additional vectors require a combined MME/SGSN")
+	ErrSaiMissingAdditionalVectors  = errors.New("sendAuthenticationInfo: combined MME/SGSN or EPS indicator requires an additional vector count")
+	ErrSaiBsfVectorCount            = errors.New("sendAuthenticationInfo: BSF may request only one vector")
+	ErrUSSDArgumentFields           = errors.New("ussd: MSISDN is for operation 59 only and alerting pattern is for operations 60 and 61 only")
+	ErrAreaIdentificationLength     = errors.New("area: identification length does not match area type")
+	ErrAreaCountryCodeFiller        = errors.New("area: country code requires a high filler nibble in octet 2")
+	ErrLCSMissingAdditionalNumber   = errors.New("additional LCS capability sets or V-GMLC address require an additional number")
+	ErrSAIPresentWithoutSAI         = errors.New("sai-Present requires a seven-octet service area identity")
 
 	ErrMtFsmUnexpectedTPDUType = errors.New("mtFsm: unexpected TPDU type")
 	ErrMoFsmUnexpectedTPDUType = errors.New("moFsm: unexpected TPDU type")

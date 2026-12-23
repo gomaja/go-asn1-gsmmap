@@ -58,9 +58,13 @@ func convertLCSLocationInfoToWire(l *LCSLocationInfo) (*gsm_map.LCSLocationInfo,
 		out.SupportedLCSCapabilitySets = &bs
 	}
 	if l.AdditionalLCSCapabilitySets != nil {
+		// TS 29.002 V19.1.0 §13A.1.3 ties these sets to the second node.
+		if l.AdditionalNumber == nil {
+			return nil, ErrLCSMissingAdditionalNumber
+		}
 		bs, err := convertLCSCapsToBitString(l.AdditionalLCSCapabilitySets)
 		if err != nil {
-			return nil, fmt.Errorf("encoding SupportedLCSCapabilitySets: %w", err)
+			return nil, fmt.Errorf("encoding AdditionalLCSCapabilitySets: %w", err)
 		}
 		out.AdditionalLCSCapabilitySets = &bs
 	}

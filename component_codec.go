@@ -73,7 +73,8 @@ func componentContextName(acn OID) (string, int, error) {
 // checks: an addition that needs schema-dependent repair parses but makes
 // Marshal fail with ber.ErrInvalidValue. Clearing ExtData_ drops the additions.
 //
-// The codec checks ERRORS membership and the ASN.1 version comments. The caller
+// The codec checks ERRORS membership and the ASN.1 version comments.
+// MarshalArgument also checks USSD field applicability (§§11.9–11.11). The caller
 // checks application context membership, dialogue state, semantic parameter
 // presence (TS 29.002 §17.1.2; V4.19.1 §14.1.2), PLMN extension restrictions,
 // LINKED operations, and DialoguePDU's separate version rules.
@@ -274,6 +275,13 @@ func (c ComponentCodec) marshalComponent(opCode, errorCode int64, role component
 	}
 	if err := c.checkComponentRules(opCode, errorCode, role, value); err != nil {
 		return nil, err
+	}
+	// TS 29.002 V19.1.0 §§11.9–11.11. Only the component sender
+	// knows which operation is using the shared USSD-Arg.
+	if a, ok := value.(gsm_map.USSDArg); ok && role == componentArgument {
+		if opCode == 59 && a.AlertingPattern != nil || (opCode == 60 || opCode == 61) && a.Msisdn != nil {
+			return nil, ErrUSSDArgumentFields
+		}
 	}
 	if err := c.checkComponentPassword(value); err != nil {
 		return nil, err

@@ -86,6 +86,108 @@ func semLenientCases() []semLenientCase {
 		}}
 	}
 	cases := []semLenientCase{
+		// TS 29.002 sender constraints. Build peer messages directly so
+		// strict conversion cannot suppress the condition under test.
+		{ErrMoFsmAddresses, asParser(withoutParseOptions(ParseMoFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMoFsmToArg(knownMoFsm(t)))
+			w.SmRPDA = gsm_map.NewSMRPDAImsi(semAddrIMSI)
+			return w
+		}},
+		{ErrMtFsmAddresses, asParser(withoutParseOptions(ParseMtFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMtFsmToArg(knownMtFsm(t)))
+			w.SmRPOA = gsm_map.NewSMRPOAMsisdn([]byte{0x91, 0x21})
+			return w
+		}},
+		{ErrCorrelationIDFields, asParser(withoutParseOptions(ParseSriSm)), func(*testing.T) semWire {
+			w := semMust(convertSriSmToArg(&SriSm{MSISDN: "12", ServiceCentreAddress: "34"}))
+			w.CorrelationID = &gsm_map.CorrelationID{SipUriA: new(gsm_map.SIPURI("sip:a@example.com")), SipUriB: gsm_map.SIPURI("sip:b@example.com")}
+			return w
+		}},
+		{ErrMoFsmCorrelationOutcome, asParser(withoutParseOptions(ParseMoFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMoFsmToArg(correlatedMO(t, "204080")))
+			w.SmDeliveryOutcome = nil
+			return w
+		}},
+		{ErrMtFsmUnexpectedTPDUType, asParser(withoutParseOptions(ParseMtFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMtFsmToArg(knownMtFsm(t)))
+			w.SmRPUI[0] |= 3
+			return w
+		}},
+		{ErrMtFsmInvalidSmsGmscAddress, asParser(withoutParseOptions(ParseMtFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMtFsmToArg(knownMtFsm(t)))
+			w.SmsGmscAddress = &gsm_map.ISDNAddressString{0x91, 0xba}
+			return w
+		}},
+		{ErrAscConflictingInterfaces, asParser(ParseAlertServiceCentre), func(*testing.T) semWire {
+			return &gsm_map.AlertServiceCentreArg{Msisdn: semTwoDigits, ServiceCentreAddress: semTwoDigits,
+				MaximumUeAvailabilityTime: &gsm_map.Time{1, 2, 3, 4}, SmsGmscAlertEvent: new(SmsGmscAlertMsAvailableForMtSms)}
+		}},
+		{ErrMtFsmMissingSmsGmscAddress, asParser(withoutParseOptions(ParseMtFsm)), func(t *testing.T) semWire {
+			w := semMust(convertMtFsmToArg(knownMtFsm(t)))
+			w.MaximumRetransmissionTime = &gsm_map.Time{1, 2, 3, 4}
+			return w
+		}},
+		{ErrSingleAttemptDeliveryOutcome, asParser(ParseReportSMDeliveryStatus), func(*testing.T) semWire {
+			w := semMust(convertReportSMDeliveryStatusToArg(minimalReportSMDeliveryStatus()))
+			w.SingleAttemptDelivery = &struct{}{}
+			w.SmDeliveryOutcome = SmDeliverySuccessfulTransfer
+			return w
+		}},
+		{identity.ErrEmpty, asParser(withoutParseOptions(ParseSriSm)), func(*testing.T) semWire {
+			w := semMust(convertSriSmToArg(&SriSm{MSISDN: dummyMSISDN, IMSI: "204080", ServiceCentreAddress: "34"}))
+			w.Imsi = nil
+			return w
+		}},
+		{identity.ErrEmpty, asParser(ParseReportSMDeliveryStatus), func(*testing.T) semWire {
+			r := minimalReportSMDeliveryStatus()
+			r.MSISDN, r.IMSI = dummyMSISDN, "204080"
+			w := semMust(convertReportSMDeliveryStatusToArg(r))
+			w.Imsi = nil
+			return w
+		}},
+		{ErrMSISDNInvalid, asParser(withoutParseOptions(ParseSriSm)), func(*testing.T) semWire {
+			return &gsm_map.RoutingInfoForSMArg{Msisdn: []byte{0x91, 0xba}, ServiceCentreAddress: []byte{0x91, 0x21}}
+		}},
+		{ErrSaiAdditionalVectorsNode, asParser(ParseSendAuthenticationInfo), func(*testing.T) semWire {
+			return &gsm_map.SendAuthenticationInfoArg{Imsi: semAddrIMSI, NumberOfRequestedVectors: 1, NumberOfRequestedAdditionalVectors: new(int64(1))}
+		}},
+		{ErrSaiMissingAdditionalVectors, asParser(ParseSendAuthenticationInfo), func(*testing.T) semWire {
+			return &gsm_map.SendAuthenticationInfoArg{Imsi: semAddrIMSI, NumberOfRequestedVectors: 1, AdditionalVectorsAreForEPS: &struct{}{}}
+		}},
+		{ErrSaiBsfVectorCount, asParser(ParseSendAuthenticationInfo), func(*testing.T) semWire {
+			return &gsm_map.SendAuthenticationInfoArg{Imsi: semAddrIMSI, NumberOfRequestedVectors: 2, RequestingNodeType: new(RequestingNodeBsf)}
+		}},
+		{ErrUSSDArgumentFields, asParser(ParseUSSDArg), func(*testing.T) semWire {
+			return &gsm_map.USSDArg{UssdDataCodingScheme: []byte{15}, UssdString: []byte{1}, AlertingPattern: &gsm_map.AlertingPattern{0}, Msisdn: &gsm_map.ISDNAddressString{0x91, 0x21}}
+		}},
+		{ErrAreaIdentificationLength, asParser(ParseProvideSubscriberLocationArg), func(t *testing.T) semWire {
+			w := pslWithClient(t)
+			w.AreaEventInfo.AreaDefinition.AreaList.Values[0].AreaType = AreaTypeCellGlobalId
+			return w
+		}},
+		{ErrAreaCountryCodeFiller, asParser(ParseProvideSubscriberLocationArg), func(t *testing.T) semWire {
+			w := pslWithClient(t)
+			w.AreaEventInfo.AreaDefinition.AreaList.Values[0].AreaIdentification[1] = 0x03
+			return w
+		}},
+		{ErrLCSMissingAdditionalNumber, asParser(ParseSriLcsRes), func(*testing.T) semWire {
+			r := minimalSriLcsRes()
+			r.LcsLocationInfo.AdditionalNumber = &AdditionalNumber{SgsnNumber: "12"}
+			r.LcsLocationInfo.AdditionalLCSCapabilitySets = &SupportedLCSCapabilitySets{LcsCapabilitySet1: true}
+			w := semMust(convertSriLcsResToRes(r))
+			w.LcsLocationInfo.AdditionalNumber = nil
+			return w
+		}},
+		{ErrLCSMissingAdditionalNumber, asParser(ParseSriLcsRes), func(*testing.T) semWire {
+			w := semMust(convertSriLcsResToRes(minimalSriLcsRes()))
+			w.AdditionalVGmlcAddress = &gsm_map.GSNAddress{4, 192, 0, 2, 1}
+			return w
+		}},
+		{ErrSAIPresentWithoutSAI, asParser(ParseSubscriberLocationReportArg), func(*testing.T) semWire {
+			w := semMust(convertSubscriberLocationReportArgToWire(minimalSLRArg()))
+			w.SaiPresent = &struct{}{}
+			return w
+		}},
 		// TS 29.002 V19.1.0 §17.7.1: EPS excludes the outer age field.
 		// Decode preserves both; only the sender enforces their exclusion.
 		{ErrCSLocationInformationEPSConflictingFields, asParser(ParseAnyTimeInterrogationRes), func(*testing.T) semWire {
@@ -311,7 +413,7 @@ func TestStrictEncodeErrorsAreReachable(t *testing.T) {
 			if !errors.Is(err, c.want) {
 				t.Fatalf("Marshal: err = %v, want %v", err, c.want)
 			}
-			if !isStrictEncodeError(err) {
+			if !isStrictEncodeError(v, err) {
 				t.Errorf("isStrictEncodeError(%v) = false", err)
 			}
 		})
@@ -333,7 +435,7 @@ func TestIsStrictEncodeErrorIsExact(t *testing.T) {
 		ErrAscMissingMSISDN,
 		errors.New("cancelLocation: CancellationType must be one of updateProcedure(0)"),
 	} {
-		if isStrictEncodeError(err) {
+		if isStrictEncodeError(nil, err) {
 			t.Errorf("isStrictEncodeError(%v) = true", err)
 		}
 	}
@@ -353,6 +455,7 @@ func TestCheckParseRoundTripMarshalErrors(t *testing.T) {
 		{identity.ErrIMSILength, true},
 		{fmt.Errorf("IMSI: %w", identity.ErrIMSILength), true},
 		{identity.ErrNotDigits, false},
+		{identity.ErrEmpty, false},
 		{fmt.Errorf("wrapped: %w", ErrAscMissingMSISDN), false},
 		{ErrAlertingPatternReserved, true},
 		{fmt.Errorf("CancellationType: %w", ErrCancelLocInvalidCancellationType), true},

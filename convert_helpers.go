@@ -31,6 +31,40 @@ func emlppPriorityFromWire(v int64) int {
 	return int(v)
 }
 
+// ITU-T E.164 (02/2026) §§6.2.1, A.3.1.1. The ASN.1 size also
+// admits 16 digits and nondecimal TBCD symbols.
+func validE164Digits(digits string) bool {
+	if len(digits) == 0 || len(digits) > 15 {
+		return false
+	}
+	for i := range len(digits) {
+		if digits[i] < '0' || digits[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// TS 23.003 V19.8.0 §3.3 requires an international E.164 number
+// even when the MSISDN is unavailable.
+const dummyMSISDN = "000000000000000"
+
+func encodeMSISDN(digits string, nature, plan uint8) ([]byte, error) {
+	if !validE164Digits(digits) {
+		return nil, ErrMSISDNInvalid
+	}
+	if digits == dummyMSISDN {
+		if nature != address.NatureUnknown && nature != address.NatureInternational {
+			return nil, fmt.Errorf("dummy MSISDN requires international nature: %w", ErrAddressNatureInvalid)
+		}
+		if plan != address.PlanUnknown && plan != address.PlanISDN {
+			return nil, fmt.Errorf("dummy MSISDN requires ISDN numbering plan: %w", ErrAddressPlanInvalid)
+		}
+		nature, plan = address.NatureInternational, address.PlanISDN
+	}
+	return encodeAddressField(digits, nature, plan)
+}
+
 // encodeAddressField encodes digits into an AddressString (3GPP TS 29.002
 // V19.1.0 §17.7.8) with the given nature of address (address.Nature*,
 // bits 7..5) and numbering plan (address.Plan*, bits 4..1). Zero is
@@ -86,8 +120,13 @@ func validatePLMNIdentityDigits(raw []byte, field string) error {
 // An empty address decodes to no digits. Callers requiring digits use
 // decodeAddressWithDigits, including after a tolerant codec decode.
 func decodeAddressField(encoded []byte) (digits string, nature, plan uint8, err error) {
-	_, nat, pl, rawDigits := address.Decode(encoded)
-	digits, err = tbcd.Decode(rawDigits)
+	if len(encoded) == 0 {
+		return "", 0, 0, nil
+	}
+	// Decode only the header. The public address decoder copies any
+	// trailing bytes, while tbcd.Decode consumes them synchronously.
+	_, nat, pl, _ := address.Decode(encoded[:1])
+	digits, err = tbcd.Decode(encoded[1:])
 	if err != nil {
 		return "", 0, 0, err
 	}

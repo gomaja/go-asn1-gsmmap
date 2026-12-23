@@ -94,6 +94,11 @@ func convertSriLcsResToRes(r *SriLcsRes) (*gsm_map.RoutingInfoForLCSRes, error) 
 	if err := encodeOptionalGSN(r.PprAddress, "SriLcsRes.PprAddress", &out.PprAddress); err != nil {
 		return nil, err
 	}
+	// TS 29.002 V19.1.0 §13A.1.3 requires capability information in
+	// the HLR. Only the additional number must accompany the address.
+	if r.AdditionalVGmlcAddress != "" && locInfo.AdditionalNumber == nil {
+		return nil, ErrLCSMissingAdditionalNumber
+	}
 	if err := encodeOptionalGSN(r.AdditionalVGmlcAddress, "SriLcsRes.AdditionalVGmlcAddress", &out.AdditionalVGmlcAddress); err != nil {
 		return nil, err
 	}

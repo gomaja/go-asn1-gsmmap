@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	phase2 "github.com/gomaja/go-asn1/telecom/ss7/gsm_map/gsm0902_v4_19_1"
@@ -298,13 +300,13 @@ func TestComponentRuleRecursiveWalk(t *testing.T) {
 		Ignored  any `asn1:"-"`
 		private  any
 	}
-	var rule componentVersionRule
-	for _, r := range componentVersionRules() {
-		if r.id == "p2-3288" {
-			rule = r
-			break
-		}
-	}
+	codec := componentRuleCodec(t, "0.4.0.0.1.0.1.2")
+	type Embedded struct{ Value any }
+	mapCycle := map[string]any{"invalid": phase2.ProtocolId(3)}
+	mapCycle["self"] = mapCycle
+	overlap := []phase2.ProtocolId{1, 3}
+	sliceCycle := make([]any, 2)
+	sliceCycle[0], sliceCycle[1] = sliceCycle, phase2.ProtocolId(3)
 	cycle := &node{}
 	cycle.Next = cycle
 	badCycle := &node{Value: phase2.ProtocolId(3)}
@@ -318,15 +320,98 @@ func TestComponentRuleRecursiveWalk(t *testing.T) {
 		{"nilPointer", (*node)(nil), false},
 		{"nilInterface", node{}, false},
 		{"cycle", cycle, false},
+		{"sliceCycle", sliceCycle, true},
+		{"mapCycle", mapCycle, true},
+		{"mapKey", map[phase2.ProtocolId]int{3: 1}, true},
+		{"mapValue", map[string]any{"nested": phase2.ProtocolId(3)}, true},
+		{"nilMap", map[string]any(nil), false},
+		{"array", [2]any{nil, phase2.ProtocolId(3)}, true},
+		{"embedded", struct{ Embedded }{Embedded{phase2.ProtocolId(3)}}, true},
+		{"overlapping", [][]phase2.ProtocolId{overlap[:1], overlap}, true},
 		{"cycleWithViolation", badCycle, true},
 		{"sliceViolation", node{Children: []node{{Value: phase2.ProtocolId(3)}}}, true},
 		{"sliceConforms", node{Children: []node{{Value: phase2.ProtocolId(1)}}}, false},
 		{"opaqueOctets", node{Octets: []byte{3}, Ignored: phase2.ProtocolId(3), private: phase2.ProtocolId(3)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := rule.breaksValue(reflect.ValueOf(tc.value), make(map[uintptr]bool)); got != tc.want {
+			if got := errors.Is(codec.checkComponentRules(45, 0, componentArgument, tc.value), ErrVersionRule); got != tc.want {
 				t.Fatalf("recursive walk = %v; want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Violations are reported in source-table order even when a later rule's
+// target appears first in the value tree.
+func TestComponentRulePrecedence(t *testing.T) {
+	c := componentRuleCodec(t, "0.4.0.0.1.0.1.2")
+	value := []any{phase2.GuidanceInfo(4), phase2.ProtocolId(3)}
+	err := c.checkComponentRules(45, 0, componentArgument, value)
+	if !errors.Is(err, ErrVersionRule) || !strings.Contains(err.Error(), "3288") {
+		t.Fatalf("first violation: %v", err)
+	}
+}
+
+func TestComponentRuleMutation(t *testing.T) {
+	c := componentRuleCodec(t, "0.4.0.0.1.0.1.2")
+	value := map[string]any{}
+	for _, id := range []phase2.ProtocolId{1, 3, 1} {
+		value["nested"] = id
+		err := c.checkComponentRules(45, 0, componentArgument, value)
+		if (id == 3 && !errors.Is(err, ErrVersionRule)) || (id != 3 && err != nil) {
+			t.Fatalf("protocol ID %d: %v", id, err)
+		}
+	}
+}
+
+func TestComponentRuleConcurrent(t *testing.T) {
+	c := componentRuleCodec(t, "0.4.0.0.1.0.1.2")
+	value := map[string]any{"late": phase2.GuidanceInfo(4), "early": [1]any{phase2.ProtocolId(3)}}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 50 {
+				err := c.checkComponentRules(45, 0, componentArgument, value)
+				if !errors.Is(err, ErrVersionRule) || !strings.Contains(err.Error(), "3288") {
+					t.Errorf("first violation: %v", err)
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// Compare the actual index with the unclamped predicate at both sides
+// of each boundary. In particular a finite maxVersion expires at max+1.
+func TestComponentRuleIndexBoundaries(t *testing.T) {
+	for i, r := range componentVersionRules() {
+		versions := []int{2}
+		switch r.edition {
+		case EditionPhase1:
+			versions = []int{1}
+		case EditionTS29002:
+			versions = []int{2, 3, 4, r.minVersion - 1, r.minVersion, r.maxVersion, r.maxVersion + 1}
+		}
+		for _, v := range versions {
+			if r.edition == EditionTS29002 && v < 2 {
+				continue
+			}
+			c := ComponentCodec{edition: r.edition, version: v}
+			index := c.ruleIndex()
+			var found bool
+			switch {
+			case r.kind == componentRuleOperation:
+				j, ok := index.operations[r.opCode]
+				found = ok && j == i
+			case r.target != nil:
+				found = slices.Contains(index.targets[r.target], i)
+			default:
+				found = slices.Contains(index.parameters, i)
+			}
+			if found != r.applies(c) {
+				t.Errorf("%s v%d: indexed=%t, applies=%t", r.id, v, found, r.applies(c))
+			}
+		}
 	}
 }

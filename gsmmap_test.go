@@ -600,6 +600,7 @@ func TestATIResCSLocationRoundTrip(t *testing.T) {
 				GeographicalInformation:  geo,
 				CurrentLocationRetrieved: true,
 				SAIPresent:               true,
+				CellGlobalId:             HexBytes{0x21, 0xf3, 0x54, 1, 2, 3, 4},
 			},
 		},
 	}
@@ -629,6 +630,9 @@ func TestATIResCSLocationRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(loc.GeographicalInformation, geo) {
 		t.Errorf("GeographicalInformation: got %x, want %x", loc.GeographicalInformation, geo)
+	}
+	if !bytes.Equal(loc.CellGlobalId, res.SubscriberInfo.LocationInformation.CellGlobalId) {
+		t.Errorf("CellGlobalId: got %x, want %x", loc.CellGlobalId, res.SubscriberInfo.LocationInformation.CellGlobalId)
 	}
 	d, err := gad.Decode(loc.GeographicalInformation)
 	if err != nil {
@@ -1327,7 +1331,8 @@ func TestSriSmFullStressRoundTrip(t *testing.T) {
 	smDni := SmDeliveryOnlyMCCMNCRequested
 
 	in := &SriSm{
-		MSISDN:               "31612345678",
+		MSISDN:       "000000000000000",
+		MSISDNNature: address.NatureInternational, MSISDNPlan: address.PlanISDN,
 		SmRpPri:              true,
 		ServiceCentreAddress: "31201111111",
 
@@ -1336,12 +1341,10 @@ func TestSriSmFullStressRoundTrip(t *testing.T) {
 		SmRpSmea:                HexBytes{0x91, 0x13, 0x26, 0x09, 0x10},
 		SmDeliveryNotIntended:   &smDni,
 		IpSmGwGuidanceIndicator: true,
-		IMSI:                    "204080012345678",
+		IMSI:                    "204080", // HLR-ID
 		SingleAttemptDelivery:   true,
 		T4TriggerIndicator:      true,
 		CorrelationID: &SriSmCorrelationID{
-			HlrID:   "204080", // HLR-Id ::= IMSI: MCC, MNC, leading MSIN digits, TS 29.002 §17.7.8.
-			SipUriA: HexBytes{0xCC, 0xDD},
 			SipUriB: HexBytes{0xEE, 0xFF},
 		},
 		SmsfSupportIndicator: true,
@@ -1504,7 +1507,6 @@ func TestMtFsmFullStressRoundTrip(t *testing.T) {
 		SmDeliveryStartTime:    HexBytes{0x01, 0x02, 0x03, 0x04},
 		SmsOverIPOnlyIndicator: true,
 		CorrelationID: &SriSmCorrelationID{
-			HlrID:   "204080", // HLR-Id ::= IMSI: MCC, MNC, leading MSIN digits, TS 29.002 §17.7.8.
 			SipUriA: HexBytes{0xCC, 0xDD},
 			SipUriB: HexBytes{0xEE, 0xFF},
 		},
@@ -1685,88 +1687,62 @@ func knownMoFsm(t *testing.T) *MoFsm {
 	return m
 }
 
-// Every SM-RP-DA alternative round-trips through MT-ForwardSM and
-// MO-ForwardSM and decodes with exactly that alternative set.
-func TestMtMoFsmSmRpDaRoundTrip(t *testing.T) {
-	mtBase := knownMtFsm(t)
-	moBase := knownMoFsm(t)
-	for _, tc := range smRpDaCases {
-		t.Run("MtFsm/"+tc.name, func(t *testing.T) {
-			in := &MtFsm{SmRpDa: tc.in, SmRpOa: mtBase.SmRpOa, TPDU: mtBase.TPDU}
+// TS 29.002 §§12.2.3, 12.9.3. Round-trip each CHOICE in its
+// permitted direction, including the pair of subsequent-transfer NULLs.
+func TestForwardSMAddressRoundTrip(t *testing.T) {
+	mo, mt := knownMoFsm(t), knownMtFsm(t)
+	roundTrip := func(t *testing.T, da SmRpDa, oa SmRpOa, wantDA SmRpDa, wantOA SmRpOa) {
+		t.Helper()
+		var gotDA SmRpDa
+		var gotOA SmRpOa
+		if da.ServiceCentreAddressDA != "" {
+			in := &MoFsm{SmRpDa: da, SmRpOa: oa, TPDU: mo.TPDU}
 			data, err := in.Marshal()
 			if err != nil {
-				t.Fatalf("Marshal: %v", err)
-			}
-			got, err := ParseMtFsm(data)
-			if err != nil {
-				t.Fatalf("ParseMtFsm: %v", err)
-			}
-			if diff := cmp.Diff(tc.want, got.SmRpDa); diff != "" {
-				t.Errorf("SmRpDa (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(mtBase.SmRpOa, got.SmRpOa); diff != "" {
-				t.Errorf("SmRpOa (-want +got):\n%s", diff)
-			}
-		})
-		t.Run("MoFsm/"+tc.name, func(t *testing.T) {
-			in := &MoFsm{SmRpDa: tc.in, SmRpOa: moBase.SmRpOa, TPDU: moBase.TPDU}
-			data, err := in.Marshal()
-			if err != nil {
-				t.Fatalf("Marshal: %v", err)
+				t.Fatal(err)
 			}
 			got, err := ParseMoFsm(data)
 			if err != nil {
-				t.Fatalf("ParseMoFsm: %v", err)
+				t.Fatal(err)
 			}
-			if diff := cmp.Diff(tc.want, got.SmRpDa); diff != "" {
-				t.Errorf("SmRpDa (-want +got):\n%s", diff)
+			gotDA, gotOA = got.SmRpDa, got.SmRpOa
+		} else {
+			in := &MtFsm{SmRpDa: da, SmRpOa: oa, TPDU: mt.TPDU}
+			data, err := in.Marshal()
+			if err != nil {
+				t.Fatal(err)
 			}
-			if diff := cmp.Diff(moBase.SmRpOa, got.SmRpOa); diff != "" {
-				t.Errorf("SmRpOa (-want +got):\n%s", diff)
+			got, err := ParseMtFsm(data)
+			if err != nil {
+				t.Fatal(err)
 			}
+			gotDA, gotOA = got.SmRpDa, got.SmRpOa
+		}
+		wantEqual(t, "SmRpDa", wantDA, gotDA)
+		wantEqual(t, "SmRpOa", wantOA, gotOA)
+	}
+	for _, tc := range smRpDaCases {
+		t.Run("DA/"+tc.name, func(t *testing.T) {
+			oa := mt.SmRpOa
+			if tc.in.ServiceCentreAddressDA != "" {
+				oa = mo.SmRpOa
+			}
+			if tc.in.NoSmRpDa {
+				oa = SmRpOa{NoSmRpOa: true}
+			}
+			roundTrip(t, tc.in, oa, tc.want, oa)
 		})
 	}
-}
-
-// Every SM-RP-OA alternative round-trips through MT-ForwardSM and
-// MO-ForwardSM and decodes with exactly that alternative set.
-func TestMtMoFsmSmRpOaRoundTrip(t *testing.T) {
-	mtBase := knownMtFsm(t)
-	moBase := knownMoFsm(t)
 	for _, tc := range smRpOaCases {
-		t.Run("MtFsm/"+tc.name, func(t *testing.T) {
-			in := &MtFsm{SmRpDa: mtBase.SmRpDa, SmRpOa: tc.in, TPDU: mtBase.TPDU}
-			data, err := in.Marshal()
-			if err != nil {
-				t.Fatalf("Marshal: %v", err)
+		t.Run("OA/"+tc.name, func(t *testing.T) {
+			da := mt.SmRpDa
+			if tc.in.MSISDN != "" {
+				da = mo.SmRpDa
 			}
-			got, err := ParseMtFsm(data)
-			if err != nil {
-				t.Fatalf("ParseMtFsm: %v", err)
+			if tc.in.NoSmRpOa {
+				da = SmRpDa{NoSmRpDa: true}
 			}
-			if diff := cmp.Diff(tc.want, got.SmRpOa); diff != "" {
-				t.Errorf("SmRpOa (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(mtBase.SmRpDa, got.SmRpDa); diff != "" {
-				t.Errorf("SmRpDa (-want +got):\n%s", diff)
-			}
-		})
-		t.Run("MoFsm/"+tc.name, func(t *testing.T) {
-			in := &MoFsm{SmRpDa: moBase.SmRpDa, SmRpOa: tc.in, TPDU: moBase.TPDU}
-			data, err := in.Marshal()
-			if err != nil {
-				t.Fatalf("Marshal: %v", err)
-			}
-			got, err := ParseMoFsm(data)
-			if err != nil {
-				t.Fatalf("ParseMoFsm: %v", err)
-			}
-			if diff := cmp.Diff(tc.want, got.SmRpOa); diff != "" {
-				t.Errorf("SmRpOa (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(moBase.SmRpDa, got.SmRpDa); diff != "" {
-				t.Errorf("SmRpDa (-want +got):\n%s", diff)
-			}
+			roundTrip(t, da, tc.in, da, tc.want)
 		})
 	}
 }
@@ -1935,7 +1911,7 @@ func TestMoFsmFullStressRoundTrip(t *testing.T) {
 		t.Fatalf("ParseMoFsm: %v", err)
 	}
 
-	outcome := SmDeliverySuccessfulTransfer
+	outcome := SmDeliveryAbsentSubscriber
 	in := &MoFsm{
 		SmRpDa: base.SmRpDa,
 		SmRpOa: base.SmRpOa,
@@ -2660,16 +2636,11 @@ func TestAlertServiceCentreFullStressRoundTrip(t *testing.T) {
 	event := SmsGmscAlertMsUnderNewServingNode
 
 	in := &AlertServiceCentre{
-		MSISDN:               "31612345678",
+		MSISDN:       "000000000000000",
+		MSISDNNature: address.NatureInternational, MSISDNPlan: address.PlanISDN,
 		ServiceCentreAddress: "31611111111",
 		IMSI:                 "204080012345678",
-		CorrelationID: &SriSmCorrelationID{
-			HlrID:   "204080", // HLR-Id ::= IMSI: MCC, MNC, leading MSIN digits, TS 29.002 §17.7.8.
-			SipUriA: HexBytes{0xCC, 0xDD},
-			SipUriB: HexBytes{0xEE, 0xFF},
-		},
-		MaximumUeAvailabilityTime: HexBytes{0x01, 0x02, 0x03, 0x04},
-		SmsGmscAlertEvent:         &event,
+		SmsGmscAlertEvent:    &event,
 		SmsGmscDiameterAddress: &NetworkNodeDiameterAddress{
 			DiameterName:  HexBytes("gmsc.example.com"),
 			DiameterRealm: HexBytes("example.com"),
@@ -2883,7 +2854,7 @@ func TestSendAuthenticationInfoMandatoryRoundTrip(t *testing.T) {
 }
 
 func TestSendAuthenticationInfoFullStressRoundTrip(t *testing.T) {
-	node := RequestingNodeMme
+	node := RequestingNodeMmeSgsn
 	addlVectors := 3
 
 	in := &SendAuthenticationInfo{
@@ -3091,6 +3062,7 @@ func TestSendAuthenticationInfoValidationErrors(t *testing.T) {
 		in := &SendAuthenticationInfo{
 			IMSI:                               "204080012345678",
 			NumberOfRequestedVectors:           1,
+			RequestingNodeType:                 new(RequestingNodeMmeSgsn),
 			NumberOfRequestedAdditionalVectors: &v,
 		}
 		_, err := in.Marshal()

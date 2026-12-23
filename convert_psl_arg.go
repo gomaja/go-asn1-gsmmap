@@ -73,7 +73,7 @@ func convertProvideSubscriberLocationArgToWire(a *ProvideSubscriberLocationArg) 
 		out.Imsi = &v
 	}
 	if a.MSISDN != "" {
-		isdn, err := encodeAddressField(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
+		isdn, err := encodeMSISDN(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding ProvideSubscriberLocationArg.MSISDN: %w", err)
 		}
