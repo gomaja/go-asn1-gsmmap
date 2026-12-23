@@ -631,6 +631,9 @@ func TestATIResCSLocationRoundTrip(t *testing.T) {
 	if !bytes.Equal(loc.GeographicalInformation, geo) {
 		t.Errorf("GeographicalInformation: got %x, want %x", loc.GeographicalInformation, geo)
 	}
+	if !bytes.Equal(loc.CellGlobalId, res.SubscriberInfo.LocationInformation.CellGlobalId) {
+		t.Errorf("CellGlobalId: got %x, want %x", loc.CellGlobalId, res.SubscriberInfo.LocationInformation.CellGlobalId)
+	}
 	d, err := gad.Decode(loc.GeographicalInformation)
 	if err != nil {
 		t.Fatalf("gad.Decode: %v", err)

@@ -981,7 +981,7 @@ rejects a request containing both.
 For callers that already work with generated values, `ComponentCodec`
 keeps PagingArea and PDP-ContextInfo entries typed across decode and encode.
 This avoids converting each entry to and from `HexBytes`. Callers using this
-interface handle operation-specific semantic checks themselves. The high-level
+interface must apply semantic checks not covered by `ComponentCodec`. The high-level
 API validates each supplied entry again on Marshal because callers can edit
 the bytes after Parse.
 
