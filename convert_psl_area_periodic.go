@@ -25,12 +25,24 @@ func convertAreaToWire(a *Area) (*gsm_map.Area, error) {
 	if a == nil {
 		return nil, nil
 	}
-	if int64(a.AreaType) < 0 || int64(a.AreaType) > 5 {
+	// TS 29.002 V19.1.0 §17.7.13, AreaIdentification. The codec
+	// checks the outer SIZE (2..7) independently of the chosen layout.
+	sizes := [...]int{
+		AreaTypeCountryCode: 2, AreaTypePlmnId: 3,
+		AreaTypeLocationAreaId: 5, AreaTypeRoutingAreaId: 6,
+		AreaTypeCellGlobalId: 7, AreaTypeUtranCellId: 7,
+	}
+	if a.AreaType < 0 || a.AreaType >= AreaType(len(sizes)) {
 		return nil, fmt.Errorf("Area.AreaType=%d: %w", a.AreaType, ErrAreaTypeInvalid)
 	}
-
+	if n := len(a.AreaIdentification); n >= 2 && n <= 7 && n != sizes[a.AreaType] {
+		return nil, fmt.Errorf("%w: type %d needs %d octets, got %d", ErrAreaIdentificationLength, a.AreaType, sizes[a.AreaType], n)
+	}
 	if err := validatePLMNIdentityDigits(a.AreaIdentification, "Area.AreaIdentification"); err != nil {
 		return nil, err
+	}
+	if a.AreaType == AreaTypeCountryCode && len(a.AreaIdentification) == 2 && a.AreaIdentification[1]>>4 != 0xf {
+		return nil, ErrAreaCountryCodeFiller
 	}
 	return &gsm_map.Area{
 		AreaType:           a.AreaType,

@@ -92,9 +92,9 @@ func TestUSSDDataCodingSchemeAndAlertingPatternSize(t *testing.T) {
 }
 
 func TestUSSDMSISDNSize(t *testing.T) {
-	// 16 digits plus the nature/plan octet: the 9-octet maximum.
+	// 15 digits plus the nature/plan octet: the 9-octet maximum.
 	arg := &USSDArg{DataCodingScheme: USSDDataCodingSchemeGSM7, USSDString: HexBytes{0x31},
-		MSISDN: "1234567890123456", MSISDNNature: 0x10, MSISDNPlan: 0x01}
+		MSISDN: "123456789012345", MSISDNNature: 0x10, MSISDNPlan: 0x01}
 	data, err := arg.Marshal()
 	if err != nil {
 		t.Fatalf("Marshal with a 9-octet MSISDN: %v", err)
@@ -103,10 +103,11 @@ func TestUSSDMSISDNSize(t *testing.T) {
 		t.Fatalf("ParseUSSDArg with a 9-octet MSISDN: %v", err)
 	}
 
-	// 17 digits: 10 octets.
-	arg.MSISDN = "12345678901234567"
-	_, err = arg.Marshal()
-	wantValidationError(t, err, "msisdn", "SIZE (1..9)")
+	// Sixteen digits still fit the ASN.1 size but exceed the E.164 limit.
+	arg.MSISDN = "1234567890123456"
+	if _, err = arg.Marshal(); !errors.Is(err, ErrMSISDNInvalid) {
+		t.Fatalf("16 digits: %v", err)
+	}
 
 	head := append(ussdTLV(0x04, []byte{0x0F}), ussdTLV(0x04, []byte{0x31})...)
 	wire := ussdTLV(0x30, append(head, ussdTLV(0x80, nil)...))

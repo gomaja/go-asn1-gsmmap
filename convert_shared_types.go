@@ -78,6 +78,36 @@ func convertWireToNetworkNodeDiameterAddress(w *gsm_map.NetworkNodeDiameterAddre
 	}
 }
 
+// TS 29.002 V19.1.0 §§12.1.3, 12.3.3 require SRI-SM and ReportSM-DeliveryStatus
+// to carry the IMSI or, if unavailable, the HLR-ID when the MSISDN is dummy.
+// A correlation ID does not replace this parameter.
+func encodeSMDestinationIMSI(msisdn, imsi string) (*gsm_map.IMSI, error) {
+	if imsi == "" && msisdn != dummyMSISDN {
+		return nil, nil
+	}
+	digits, err := encodeIdentityDigits(identityIMSI, imsi)
+	if err != nil {
+		return nil, err
+	}
+	return &digits, nil
+}
+
+// TS 29.002 V19.1.0 §§12.1.3, 12.3.3, 12.5.3. SRI-SM, delivery
+// status and service-centre alerts identify only the destination user.
+func convertDestinationCorrelationID(c *SriSmCorrelationID, msisdn string) (*gsm_map.CorrelationID, error) {
+	if msisdn != dummyMSISDN {
+		return nil, fmt.Errorf("%w: expected dummy MSISDN", ErrCorrelationIDFields)
+	}
+	if c.HlrID != "" || len(c.SipUriA) != 0 {
+		return nil, ErrCorrelationIDFields
+	}
+	return convertCorrelationIDToWire(c)
+}
+
+func unsuccessfulDelivery(outcome SmDeliveryOutcome) bool {
+	return outcome == SmDeliveryAbsentSubscriber || outcome == SmDeliveryMemoryCapacityExceeded
+}
+
 func convertCorrelationIDToWire(c *SriSmCorrelationID) (*gsm_map.CorrelationID, error) {
 	if len(c.SipUriB) == 0 {
 		return nil, ErrSriSmMissingSipUriB

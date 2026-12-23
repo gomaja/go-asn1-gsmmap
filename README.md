@@ -467,6 +467,10 @@ if resp.FreezeMTMSI {
 
 ### SendAuthenticationInfo (opCode 56)
 
+Only a combined MME/SGSN can request additional vectors. Set
+`NumberOfRequestedAdditionalVectors` before using `AdditionalVectorsAreForEPS`.
+A BSF can request one vector per call (TS 29.002 §§8.5.2.1, 8.5.2.3).
+
 ```go
 // Build a SendAuthenticationInfo request. SAI is sent by the VLR/SGSN/MME
 // to the HLR/HSS to retrieve authentication vectors used for subscriber
@@ -480,7 +484,6 @@ sai := &gsmmap.SendAuthenticationInfo{
     IMSI:                       "204080012345678",
     NumberOfRequestedVectors:   2,
     ImmediateResponsePreferred: true,
-    AdditionalVectorsAreForEPS: true,
     RequestingNodeType:         &node,
     RequestingPLMNId:           gsmmap.HexBytes{0x62, 0xf2, 0x20}, // PLMN-Id, 3 octets
 }
@@ -970,7 +973,17 @@ TS 29.002 §17.3.3 defines no version above 2 for those four families, and
 TS 29.002 extends their version 2 operations after the extension marker, for
 example `USSD-Arg`'s `msisdn` and `alertingPattern` (§17.7.4), so their
 dialogues keep TS 29.002. The codec takes the four families from go-asn1's application
-context catalogue.
+context catalogue. `MarshalArgument` checks USSD optional fields against
+the opcode. Use `MSISDN` only with 59 and `AlertingPattern` only with 60 or
+61 (TS 29.002 §§11.9–11.11). The opcode-independent `USSDArg.Marshal`
+rejects a request containing both.
+
+For callers that already work with generated values, `ComponentCodec`
+keeps PagingArea and PDP-ContextInfo entries typed across decode and encode.
+This avoids converting each entry to and from `HexBytes`. Callers using this
+interface handle operation-specific semantic checks themselves. The high-level
+API validates each supplied entry again on Marshal because callers can edit
+the bytes after Parse.
 
 Decode the sendRoutingInfoForSM argument of a shortMsgGatewayContext-v2
 dialogue and encode its result:
@@ -1172,9 +1185,30 @@ This library provides a **layered API**:
 - **Validation** of ASN.1 constraints (sizes, including SEQUENCE OF elements, integer ranges, and non-extensible ENUMERATED values) and BIT STRING length consistency is done by go-asn1's strict BER codec on encode and decode. TS 23.003 identities are checked by [go-3gpp-identity](https://github.com/gomaja/go-3gpp-identity), TBCD digit strings coded by [go-tbcd](https://github.com/gomaja/go-tbcd), and TS 23.032 geography checked by [go-gad](https://github.com/gomaja/go-gad). This package checks TS 29.002 semantics: presence rules, sender rules, receiver mappings, and which identities and shapes each field carries.
 - **Encoding.** `Parse` enforces 3GPP TS 29.002 V19.1.0 §17.1.1 through go-asn1: MAP-defined OCTET and BIT STRINGs must be primitive, definite lengths below 128 octets must use the short form, and long-form lengths must use the fewest octets. Indefinite lengths remain accepted, since §17.1.1 restricts only the definite form (ITU-T X.690 (02/2021) §8.1.3.6). `Marshal` applies the same decode checks to caller-supplied opaque PDP-ContextInfo and PagingArea entries; excluded forms are refused rather than repaired. These refusals return `*ber.ValidationError` with Kind `ber.ProtocolRule`, wrapped in `*ber.ElementError` and unwrapping to `ber.ErrInvalidValue`. An entry whose open value `Parse` refuses, such as an EXTERNAL, EMBEDDED PDV or CHARACTER STRING with components that X.680 and X.690 do not admit, is refused with the sentinel `Parse` returns for it, in a `*ber.ElementError`. Every `Marshal` freshly encodes the current typed value with `ber.WithoutBERReplay()`, so its output meets §17.1.1 with definite lengths throughout. `Parse` returns opaque PDP-ContextInfo and PagingArea entries exactly as received (TS 29.002 V19.1.0 §17.1.4; ITU-T X.690 (02/2021) §8.12). Vendor extType contents, unknown extension additions and unresolved open values remain opaque to the MAP profile, but the generic X.690 checks described under Dependencies and errors, the restricted-string and time contents among them, still reach inside them. A constructed string is checked as its concatenated segments, so a character or a time spelling may cross a segment boundary (X.690 (02/2021) §§8.23.3, 8.23.6). GeneralString, GraphicString, TeletexString, VideotexString and ObjectDescriptor contents are not checked, since X.690 §§8.23.5.1–8.23.5.3 admit registered escape sequences in them. `Marshal` freshly re-encodes opaque entries and rejects content needing schema-dependent repair inside an opaque extension, with an error matching `ber.ErrInvalidValue`. Examples are a non-minimal length, a universal SET in neither DER order (ITU-T X.690 (02/2021) §§10.3, 11.6), and an EMBEDDED PDV or CHARACTER STRING with a component that DER does not admit, such as a constructed string-value. A BER-valid entry with an unordered SET therefore parses but cannot be re-marshalled. ITU-T X.680 (02/2021) §22.7 permits adding or removing trailing zero bits of a named BIT STRING: go-asn1 encodes and decodes it at the shortest length carrying its set bits within SIZE, padding to the lower bound or trimming zero padding, including padding beyond the upper bound. `Marshal` sends that normalized value.
 
+### ForwardSM addresses and payloads
+
+MO-ForwardSM uses a service centre destination and an MSISDN originator.
+MT-ForwardSM uses an IMSI or LMSI destination and a service centre originator.
+For a subsequent MT transfer set both `NoSmRpDa` and `NoSmRpOa`
+(TS 29.002 §§12.2.3, 12.9.3). MT delivery arguments carry SMS-DELIVER
+or SMS-STATUS-REPORT. SMS-SUBMIT-REPORT belongs to an acknowledgement
+(TS 23.040 §9.2.2.2a and Annex C). Parse treats reserved MT TP-MTI `11`
+as SMS-DELIVER and retains the original octet. Marshal rejects it (§9.2.3.1).
+
+An MT correlation ID requires both SIP URIs and an IMSI destination.
+For SRI-SM, ReportSM-DeliveryStatus and AlertServiceCentre, a correlation ID
+contains only SIP-URI-B and requires the dummy MSISDN (`000000000000000`).
+With that MSISDN, `SriSm.Marshal` and `ReportSMDeliveryStatus.Marshal` require
+`IMSI` even when a correlation ID is present. If the IMSI is unavailable,
+put the HLR-ID in `IMSI` (TS 29.002 V19.1.0 §§12.1.3, 12.3.3).
+AlertServiceCentre accepts an IMSI or a correlation ID (§12.5.3).
+Neither correlation nor maximum UE availability time can accompany an SMS-GMSC alert event,
+SMS-GMSC Diameter address or new serving-node details
+(TS 29.002 §§12.1.3, 12.3.3, 12.5.3, 12.9.3).
+
 ### Address handling
 
-Phone numbers are stored as digit strings in the TBCD alphabet of TS 29.002 §17.7.8 (`0-9 * # a b c`). The nature of address and numbering plan are companion fields (e.g., `MSISDNNature`, `MSISDNPlan`) holding the `address.Nature*` / `address.Plan*` values. Zero is unknown, exactly as on the wire. Parse preserves the decoded digits, nature, and plan, including reserved assignments. Marshal rejects `address.NatureReserved` and `address.NatureReservedExtension` with `ErrAddressNatureInvalid`, and undefined numbering plans, including `address.PlanReservedExtension`, with `ErrAddressPlanInvalid`. Remarshalling an accepted address drops a trailing all-filler octet (for example, `91 21 43 FF` becomes `91 21 43`) and sets an address extension bit of 0 to 1. Set the nature and plan explicitly when building a message.
+MSISDN fields accept 1 to 15 decimal digits on send (TS 23.003 §3.3 and ITU-T E.164 §§6.2.1, A.3.1.1). This includes stored and additional MSISDNs and the 15-zero dummy number. The same digit limits apply to the MT-ForwardSM SMS-GMSC address (TS 29.002 §12.9.3). Other address strings retain the TBCD alphabet of TS 29.002 §17.7.8 (`0-9 * # a b c`). The nature of address and numbering plan are companion fields (e.g., `MSISDNNature`, `MSISDNPlan`) holding the `address.Nature*` / `address.Plan*` values. Zero means unknown. For the dummy MSISDN only, Marshal fills in zero nature and plan values to produce international ISDN (`0x91`) and rejects conflicting values. Parse preserves the decoded digits, nature, and plan, including reserved assignments. Marshal rejects `address.NatureReserved` and `address.NatureReservedExtension` with `ErrAddressNatureInvalid`, and undefined numbering plans, including `address.PlanReservedExtension`, with `ErrAddressPlanInvalid`. Remarshalling an accepted address drops a trailing all-filler octet (for example, `91 21 43 FF` becomes `91 21 43`) and sets an address extension bit of 0 to 1. Set the nature and plan explicitly when building a message.
 
 ### Sub-packages
 

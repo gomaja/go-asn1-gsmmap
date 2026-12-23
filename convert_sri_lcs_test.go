@@ -232,11 +232,13 @@ func TestSriLcsResRoundTrip(t *testing.T) {
 		{"MSISDN target + all GMLC/PPR addresses", &SriLcsRes{
 			TargetMS: SubscriberIdentity{MSISDN: "31612345678", MSISDNNature: 0x10, MSISDNPlan: 0x01},
 			LcsLocationInfo: LCSLocationInfo{
-				NetworkNodeNumber:       "31650000000",
-				NetworkNodeNumberNature: 0x10,
-				NetworkNodeNumberPlan:   0x01,
-				LMSI:                    HexBytes{0x01, 0x02, 0x03, 0x04},
-				GprsNodeIndicator:       true,
+				NetworkNodeNumber:           "31650000000",
+				NetworkNodeNumberNature:     0x10,
+				NetworkNodeNumberPlan:       0x01,
+				LMSI:                        HexBytes{0x01, 0x02, 0x03, 0x04},
+				GprsNodeIndicator:           true,
+				AdditionalNumber:            &AdditionalNumber{MscNumber: "31660000000"},
+				AdditionalLCSCapabilitySets: &SupportedLCSCapabilitySets{LcsCapabilitySet1: true},
 			},
 			VGmlcAddress:           "192.0.2.1",
 			HGmlcAddress:           "192.0.2.2",

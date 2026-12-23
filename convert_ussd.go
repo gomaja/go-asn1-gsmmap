@@ -23,13 +23,18 @@ func validateAlertingPatternToWire(p AlertingPattern) error {
 	return fmt.Errorf("value 0x%02X: %w", uint8(p), ErrAlertingPatternReserved)
 }
 
+// The two outbound converters borrow the payload until MarshalBER returns.
 func convertUSSDArgToWire(a *USSDArg) (*gsm_map.USSDArg, error) {
 	if a == nil {
 		return nil, ErrUSSDArgNil
 	}
+	// TS 29.002 V19.1.0 §§11.9–11.11: no operation carries both.
+	if a.AlertingPattern != nil && a.MSISDN != "" {
+		return nil, ErrUSSDArgumentFields
+	}
 	out := &gsm_map.USSDArg{
 		UssdDataCodingScheme: []byte{byte(a.DataCodingScheme)},
-		UssdString:           slices.Clone([]byte(a.USSDString)),
+		UssdString:           a.USSDString,
 	}
 	if a.AlertingPattern != nil {
 		if err := validateAlertingPatternToWire(*a.AlertingPattern); err != nil {
@@ -38,7 +43,7 @@ func convertUSSDArgToWire(a *USSDArg) (*gsm_map.USSDArg, error) {
 		out.AlertingPattern = &gsm_map.AlertingPattern{byte(*a.AlertingPattern)}
 	}
 	if a.MSISDN != "" {
-		enc, err := encodeAddressField(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
+		enc, err := encodeMSISDN(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding USSDArg.MSISDN: %w", err)
 		}
@@ -79,7 +84,7 @@ func convertUSSDResToWire(r *USSDRes) (*gsm_map.USSDRes, error) {
 	}
 	return &gsm_map.USSDRes{
 		UssdDataCodingScheme: []byte{byte(r.DataCodingScheme)},
-		UssdString:           slices.Clone([]byte(r.USSDString)),
+		UssdString:           r.USSDString,
 	}, nil
 }
 

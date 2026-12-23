@@ -32,10 +32,10 @@ func TestReportSMDeliveryStatusRoundTrip(t *testing.T) {
 	ipDiag := 2
 	smsf3 := 1
 	smsfN := 5
-	addOutcome := SmDeliverySuccessfulTransfer
+	addOutcome := SmDeliveryAbsentSubscriber
 	ipOutcome := SmDeliveryMemoryCapacityExceeded
 	smsf3Outcome := SmDeliveryAbsentSubscriber
-	smsfNOutcome := SmDeliverySuccessfulTransfer
+	smsfNOutcome := SmDeliveryMemoryCapacityExceeded
 
 	cases := []struct {
 		name string
@@ -67,7 +67,7 @@ func TestReportSMDeliveryStatusRoundTrip(t *testing.T) {
 			SingleAttemptDelivery:                  true,
 		}},
 		{"full (all additional outcomes populated)", &ReportSMDeliveryStatus{
-			MSISDN:                                 "31612345678",
+			MSISDN:                                 "000000000000000",
 			MSISDNNature:                           0x10,
 			MSISDNPlan:                             0x01,
 			ServiceCentreAddress:                   "31600000000",
@@ -78,11 +78,9 @@ func TestReportSMDeliveryStatusRoundTrip(t *testing.T) {
 			GprsSupportIndicator:                   true,
 			AdditionalSMDeliveryOutcome:            &addOutcome,
 			AdditionalAbsentSubscriberDiagnosticSM: &addDiag,
-			IMSI:                                   "204080000000001",
+			IMSI:                                   "204080", // HLR-ID
 			SingleAttemptDelivery:                  true,
 			CorrelationID: &SriSmCorrelationID{
-				HlrID:   "204080",
-				SipUriA: HexBytes{0xCC, 0xDD},
 				SipUriB: HexBytes{0xEE, 0xFF},
 			},
 			IpSmGwSmDeliveryOutcome:                 &ipOutcome,

@@ -365,8 +365,7 @@ func encodePDPContextInfoList(list *gsm_map.PDPContextInfoList) ([]HexBytes, err
 
 	out := make([]HexBytes, len(list.Values))
 	for i := range list.Values {
-		ctx := list.Values[i]
-		enc, err := ctx.MarshalBER()
+		enc, err := list.Values[i].MarshalBER()
 		if err != nil {
 			return nil, fmt.Errorf("PDPContextInfo[%d]: %w", i, err)
 		}
@@ -381,15 +380,14 @@ func encodePDPContextInfoList(list *gsm_map.PDPContextInfoList) ([]HexBytes, err
 func decodePDPContextInfoList(list []HexBytes) (*gsm_map.PDPContextInfoList, error) {
 	out := gsm_map.PDPContextInfoList{Values: make([]gsm_map.PDPContextInfo, len(list))}
 	for i, b := range list {
-		var ctx gsm_map.PDPContextInfo
+		ctx := &out.Values[i]
 		err := ctx.UnmarshalBER(b)
 		if err != nil {
 			return nil, fmt.Errorf("PDPContextInfo[%d]: %w", i, err)
 		}
-		if err := validateSenderPDPContextInfo(&ctx); err != nil {
+		if err := validateSenderPDPContextInfo(ctx); err != nil {
 			return nil, fmt.Errorf("PDPContextInfo[%d]: %w", i, err)
 		}
-		out.Values[i] = ctx
 	}
 	return &out, nil
 }
@@ -417,7 +415,7 @@ func convertMnpInfoResToWire(m *MnpInfoRes) (*gsm_map.MNPInfoRes, error) {
 	}
 
 	if m.MSISDN != "" {
-		enc, err := encodeAddressField(m.MSISDN, m.MSISDNNature, m.MSISDNPlan)
+		enc, err := encodeMSISDN(m.MSISDN, m.MSISDNNature, m.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding MSISDN: %w", err)
 		}

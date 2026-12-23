@@ -82,7 +82,7 @@ func convertSubscriberLocationReportArgToWire(a *SubscriberLocationReportArg) (*
 
 	// [0] msisdn
 	if a.MSISDN != "" {
-		isdn, err := encodeAddressField(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
+		isdn, err := encodeMSISDN(a.MSISDN, a.MSISDNNature, a.MSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding SubscriberLocationReportArg.MSISDN: %w", err)
 		}
@@ -177,7 +177,7 @@ func convertSubscriberLocationReportArgToWire(a *SubscriberLocationReportArg) (*
 		out.UtranPositioningData = &v
 	}
 	// [13] cellIdOrSai (CHOICE CGI/SAI vs LAI)
-	cellChoice, err := convertCellIdOrSaiToWire(a.CellGlobalId, a.LAI)
+	cellChoice, err := convertCellIdOrSaiToWire(a.CellGlobalId, a.LAI, a.SaiPresent)
 	if err != nil {
 		return nil, fmt.Errorf("SubscriberLocationReportArg.CellIdOrSai: %w", err)
 	}

@@ -17,29 +17,19 @@ import (
 	"github.com/gomaja/go-tbcd"
 )
 
-func TestSriSmMSISDNStarHashRoundTrip(t *testing.T) {
-	for _, msisdn := range []string{"*#12", "*123#", "#31#491711", "12abc", "**21*4917#", "0123456789*#abc"} {
-		in := &SriSm{
-			MSISDN:                     msisdn,
-			MSISDNNature:               address.NatureUnknown,
-			MSISDNPlan:                 address.PlanISDN,
-			ServiceCentreAddress:       "491234",
-			ServiceCentreAddressNature: address.NatureInternational,
-			ServiceCentreAddressPlan:   address.PlanISDN,
-		}
+func TestAddressStringAlphabet(t *testing.T) {
+	for _, digits := range []string{"*#12", "*123#", "#31#491711", "12abc", "**21*4917#", "0123456789*#abc"} {
+		in := &SriSm{MSISDN: "491234", ServiceCentreAddress: digits, ServiceCentreAddressPlan: address.PlanISDN}
 		data, err := in.Marshal()
 		if err != nil {
-			t.Fatalf("%q: Marshal: %v", msisdn, err)
+			t.Fatalf("%q: Marshal: %v", digits, err)
+		}
+		if digits == "*#12" && !bytes.Contains(data, []byte{0x82, 3, 0x81, 0xba, 0x21}) {
+			t.Errorf("wrong AddressString: %x", data)
 		}
 		out, err := ParseSriSm(data)
-		if err != nil {
-			t.Fatalf("%q: ParseSriSm: %v", msisdn, err)
-		}
-		if out.MSISDN != msisdn {
-			t.Errorf("MSISDN round trip = %q, want %q", out.MSISDN, msisdn)
-		}
-		if out.ServiceCentreAddress != "491234" || out.MSISDNPlan != address.PlanISDN {
-			t.Errorf("other fields changed: %+v", out)
+		if err != nil || out.ServiceCentreAddress != digits {
+			t.Fatalf("%q: ParseSriSm: %+v %v", digits, out, err)
 		}
 		again, err := out.Marshal()
 		if err != nil || !bytes.Equal(again, data) {
@@ -48,49 +38,23 @@ func TestSriSmMSISDNStarHashRoundTrip(t *testing.T) {
 	}
 }
 
-// The wire octets, not just the round trip: "*#12" is AddressString octet
-// 0x81 followed by TBCD ba 21 (low nibble first; 1010 = '*', 1011 = '#').
-func TestSriSmMSISDNStarHashWireOctets(t *testing.T) {
-	in := &SriSm{
-		MSISDN: "*#12", MSISDNPlan: address.PlanISDN,
-		ServiceCentreAddress: "1", ServiceCentreAddressPlan: address.PlanISDN,
-	}
-	data, err := in.Marshal()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []byte{0x80, 0x03, 0x81, 0xba, 0x21}
-	if !bytes.Contains(data, want) {
-		t.Errorf("wire %x does not contain msisdn octets %x", data, want)
-	}
-}
-
-func TestUSSDArgMSISDNStarHashRoundTrip(t *testing.T) {
-	in := &USSDArg{
-		DataCodingScheme: USSDDataCodingSchemeGSM7,
-		USSDString:       []byte{0x31},
-		MSISDN:           "*#06#",
-		MSISDNNature:     address.NatureInternational,
-		MSISDNPlan:       address.PlanISDN,
-	}
-	data, err := in.Marshal()
-	if err != nil {
-		t.Fatalf("Marshal: %v", err)
-	}
-	out, err := ParseUSSDArg(data)
-	if err != nil {
-		t.Fatalf("ParseUSSDArg: %v", err)
-	}
-	if out.MSISDN != in.MSISDN || out.MSISDNNature != in.MSISDNNature || out.MSISDNPlan != in.MSISDNPlan {
-		t.Errorf("round trip = %+v, want %+v", out, in)
+func TestMSISDNReceiverRetainsTBCD(t *testing.T) {
+	for _, raw := range [][]byte{{0x91, 0xba, 0x21}, {0x91, 0x21, 0x43, 0x65, 0x87, 0x09, 0x21, 0x43, 0x65}} {
+		got, err := ParseSriSm(sriSmArgWithAddresses(t, raw, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := got.Marshal(); !errors.Is(err, ErrMSISDNInvalid) {
+			t.Errorf("MSISDN %q: %v", got.MSISDN, err)
+		}
 	}
 }
 
 func TestMarshalRejectsNonTBCDCharacter(t *testing.T) {
 	for _, bad := range []string{"12f4", "12A4", "12d", "12 4", "+1234"} {
-		in := &SriSm{MSISDN: bad, ServiceCentreAddress: "1"}
+		in := &SriSm{MSISDN: "1", ServiceCentreAddress: bad}
 		if _, err := in.Marshal(); !errors.Is(err, tbcd.ErrInvalidCharacter) {
-			t.Errorf("MSISDN %q: err = %v, want tbcd.ErrInvalidCharacter", bad, err)
+			t.Errorf("address %q: err = %v, want tbcd.ErrInvalidCharacter", bad, err)
 		}
 	}
 }

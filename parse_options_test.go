@@ -36,10 +36,10 @@ const toleranceMtValid = "301f800800010121436587f984029121040f000291210000621010
 func asTolerantParser[T any](parse func([]byte, ...ParseOption) (*T, error)) func([]byte, ...ParseOption) (marshaler, error) {
 	return func(data []byte, opts ...ParseOption) (marshaler, error) {
 		v, err := parse(data, opts...)
-		if err != nil || v == nil {
+		if v == nil {
 			return nil, err
 		}
-		return any(v).(marshaler), nil
+		return any(v).(marshaler), err
 	}
 }
 
@@ -69,6 +69,48 @@ var tolerantParsers = []struct {
 	{"SriSm", asTolerantParser(ParseSriSm), directTolerant((*gsm_map.RoutingInfoForSMArg).UnmarshalBER, convertArgToSriSm), toleranceSriValid},
 	{"MoFsm", asTolerantParser(ParseMoFsm), directTolerant((*gsm_map.MOForwardSMArg).UnmarshalBER, convertArgToMoFsm), toleranceMoValid},
 	{"MtFsm", asTolerantParser(ParseMtFsm), directTolerant((*gsm_map.MTForwardSMArg).UnmarshalBER, convertArgToMtFsm), toleranceMtValid},
+}
+
+func TestParseTrailingData(t *testing.T) {
+	for _, p := range tolerantParsers {
+		for _, suffix := range []string{"00", "0500"} {
+			t.Run(p.name+"/"+suffix, func(t *testing.T) {
+				wire := mustHex(t, p.wire+suffix)
+				for _, mode := range []string{"strict", "tolerant"} {
+					violations := []Violation{{Path: "existing"}}
+					var opts []ParseOption
+					if mode == "tolerant" {
+						opts = append(opts, WithTolerance(&violations))
+					}
+					v, err := p.parse(wire, opts...)
+					var element *ber.ElementError
+					if v != nil || !errors.Is(err, ber.ErrExtraData) || !errors.As(err, &element) || element.Offset() != len(p.wire)/2 {
+						t.Errorf("%s: value %v, error %v, want extra data at %d", mode, v, err, len(p.wire)/2)
+					}
+					if !reflect.DeepEqual(violations, []Violation{{Path: "existing"}}) {
+						t.Errorf("%s changed reports: %+v", mode, violations)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A one-octet SMS-SUBMIT-REPORT cannot be decoded, but its TP-MTI
+// already rules it out as an MT-ForwardSM argument.
+func TestParseMtFsmAcknowledgementPrecedence(t *testing.T) {
+	wire := mustHex(t, "3011800800010121436587f984029121040101")
+	for _, mode := range []string{"strict", "tolerant"} {
+		violations := []Violation{{Path: "existing"}}
+		var opts []ParseOption
+		if mode == "tolerant" {
+			opts = append(opts, WithTolerance(&violations))
+		}
+		got, err := ParseMtFsm(wire, opts...)
+		if got != nil || !errors.Is(err, ErrMtFsmUnexpectedTPDUType) || !reflect.DeepEqual(violations, []Violation{{Path: "existing"}}) {
+			t.Errorf("%s: got %v, %v, reports %+v", mode, got, err, violations)
+		}
+	}
 }
 
 func TestParseToleranceConstraints(t *testing.T) {
@@ -160,6 +202,18 @@ func TestParseToleranceConstraints(t *testing.T) {
 					t.Fatalf("observed length = %v, want %d", got.ObservedLength, tc.length)
 				}
 				_, err = v.Marshal()
+				if tc.path == "smsGmscAddress" {
+					if !errors.Is(err, ErrMtFsmInvalidSmsGmscAddress) {
+						t.Fatalf("Marshal error = %v, want SMS-GMSC address rejection", err)
+					}
+					continue
+				}
+				if tc.path == "msisdn" || tc.path == "sm-RP-OA.msisdn" {
+					if !errors.Is(err, ErrMSISDNInvalid) {
+						t.Fatalf("Marshal error = %v, want MSISDN rejection", err)
+					}
+					continue
+				}
 				if !errors.As(err, &validation) || validation.Kind != ViolationKindASN1Constraint {
 					t.Fatalf("Marshal error = %v, want ASN.1 ValidationError", err)
 				}
@@ -399,6 +453,9 @@ func FuzzParseTolerant(f *testing.F) {
 	f.Fuzz(func(t *testing.T, which uint8, data []byte) {
 		p := tolerantParsers[int(which)%len(tolerantParsers)]
 		strict, strictErr := p.parse(data)
+		if strictErr != nil && strict != nil {
+			t.Fatalf("%s strict parse returned a value with error: %v", p.name, strictErr)
+		}
 		violations := []Violation{{Path: "existing"}}
 		tolerant, tolerantErr := p.parse(data, WithTolerance(&violations))
 		if len(violations) == 0 || violations[0].Path != "existing" {

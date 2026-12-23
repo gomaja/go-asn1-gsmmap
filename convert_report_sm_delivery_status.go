@@ -49,6 +49,20 @@ func convertReportSMDeliveryStatusToArg(r *ReportSMDeliveryStatus) (*gsm_map.Rep
 		r.SmsfNon3gppDeliveryOutcomeIndicator && (r.SmsfNon3gppDeliveryOutcome != nil || r.SmsfNon3gppAbsentSubscriberDiagnosticSM != nil) {
 		return nil, ErrReportSMDeliveryStatusConflictingOutcomeFields
 	}
+	// TS 29.002 V19.1.0 §12.3.3: no successful transfer on any reported route.
+	if r.SingleAttemptDelivery {
+		if !unsuccessfulDelivery(r.SmDeliveryOutcome) {
+			return nil, ErrSingleAttemptDeliveryOutcome
+		}
+		for _, outcome := range []*SmDeliveryOutcome{
+			r.AdditionalSMDeliveryOutcome, r.IpSmGwSmDeliveryOutcome,
+			r.Smsf3gppDeliveryOutcome, r.SmsfNon3gppDeliveryOutcome,
+		} {
+			if outcome != nil && !unsuccessfulDelivery(*outcome) {
+				return nil, ErrSingleAttemptDeliveryOutcome
+			}
+		}
+	}
 	if r.MSISDN == "" {
 		return nil, ErrReportSMDeliveryStatusMSISDNEmpty
 	}
@@ -56,7 +70,7 @@ func convertReportSMDeliveryStatusToArg(r *ReportSMDeliveryStatus) (*gsm_map.Rep
 		return nil, ErrReportSMDeliveryStatusServiceCentreAddressEmpty
 	}
 
-	msisdn, err := encodeAddressField(r.MSISDN, r.MSISDNNature, r.MSISDNPlan)
+	msisdn, err := encodeMSISDN(r.MSISDN, r.MSISDNNature, r.MSISDNPlan)
 	if err != nil {
 		return nil, fmt.Errorf("encoding ReportSMDeliveryStatus.MSISDN: %w", err)
 	}
@@ -93,17 +107,13 @@ func convertReportSMDeliveryStatusToArg(r *ReportSMDeliveryStatus) (*gsm_map.Rep
 	out.SmsfNon3gppDeliveryOutcomeIndicator = boolToNullPtr(r.SmsfNon3gppDeliveryOutcomeIndicator)
 
 	// [9] imsi
-	if r.IMSI != "" {
-		imsiBytes, err := encodeIdentityDigits(identityIMSI, r.IMSI)
-		if err != nil {
-			return nil, fmt.Errorf("encoding ReportSMDeliveryStatus.IMSI: %w", err)
-		}
-		v := imsiBytes
-		out.Imsi = &v
+	out.Imsi, err = encodeSMDestinationIMSI(r.MSISDN, r.IMSI)
+	if err != nil {
+		return nil, fmt.Errorf("encoding ReportSMDeliveryStatus.IMSI: %w", err)
 	}
 	// [11] correlationID.
 	if r.CorrelationID != nil {
-		cid, err := convertCorrelationIDToWire(r.CorrelationID)
+		cid, err := convertDestinationCorrelationID(r.CorrelationID, r.MSISDN)
 		if err != nil {
 			return nil, fmt.Errorf("ReportSMDeliveryStatus.CorrelationID: %w", err)
 		}
@@ -194,7 +204,7 @@ func convertReportSMDeliveryStatusResToRes(r *ReportSMDeliveryStatusRes) (*gsm_m
 	}
 	out := &gsm_map.ReportSMDeliveryStatusRes{}
 	if r.StoredMSISDN != "" {
-		enc, err := encodeAddressField(r.StoredMSISDN, r.StoredMSISDNNature, r.StoredMSISDNPlan)
+		enc, err := encodeMSISDN(r.StoredMSISDN, r.StoredMSISDNNature, r.StoredMSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding ReportSMDeliveryStatusRes.StoredMSISDN: %w", err)
 		}

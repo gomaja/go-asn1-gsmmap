@@ -103,7 +103,7 @@ func convertSmRpOaToWire(oa *SmRpOa) (gsm_map.SMRPOA, error) {
 
 	switch {
 	case oa.MSISDN != "":
-		msisdn, err := encodeAddressField(oa.MSISDN, oa.MSISDNNature, oa.MSISDNPlan)
+		msisdn, err := encodeMSISDN(oa.MSISDN, oa.MSISDNNature, oa.MSISDNPlan)
 		if err != nil {
 			return gsm_map.SMRPOA{}, fmt.Errorf("encoding SmRpOa MSISDN: %w", err)
 		}
@@ -149,6 +149,9 @@ func convertWireToSmRpOa(w *gsm_map.SMRPOA) (*SmRpOa, error) {
 // --- MO-ForwardSM ---
 
 func convertMoFsmToArg(m *MoFsm) (*gsm_map.MOForwardSMArg, error) {
+	if m == nil {
+		return nil, ErrNilArgument
+	}
 	// sm-RP-DA and sm-RP-OA are non-OPTIONAL CHOICEs in MO-ForwardSM-Arg
 	// per 3GPP TS 29.002 v19.1.0 clause 17.7.6.
 	smRpDa, err := convertSmRpDaToWire(&m.SmRpDa)
@@ -160,6 +163,10 @@ func convertMoFsmToArg(m *MoFsm) (*gsm_map.MOForwardSMArg, error) {
 		return nil, err
 	}
 
+	// TS 29.002 V19.1.0 §12.2.3. MSISDN-less SMS uses a dummy MSISDN.
+	if m.SmRpDa.ServiceCentreAddressDA == "" || m.SmRpOa.MSISDN == "" {
+		return nil, ErrMoFsmAddresses
+	}
 	if err := validateMoForwardSMArgTPDU(m.TPDU); err != nil {
 		return nil, err
 	}
@@ -184,6 +191,13 @@ func convertMoFsmToArg(m *MoFsm) (*gsm_map.MOForwardSMArg, error) {
 		arg.Imsi = &v
 	}
 	if m.CorrelationID != nil {
+		// TS 29.002 V19.1.0 §12.2.3, Correlation ID and SM Delivery Outcome.
+		if m.CorrelationID.HlrID == "" || len(m.CorrelationID.SipUriA) == 0 {
+			return nil, ErrCorrelationIDFields
+		}
+		if m.SmDeliveryOutcome == nil || !unsuccessfulDelivery(*m.SmDeliveryOutcome) {
+			return nil, ErrMoFsmCorrelationOutcome
+		}
 		cid, err := convertCorrelationIDToWire(m.CorrelationID)
 		if err != nil {
 			return nil, fmt.Errorf("encoding CorrelationID: %w", err)

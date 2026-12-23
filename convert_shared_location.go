@@ -58,7 +58,7 @@ func convertCSLocationToAsn1(loc *CSLocationInformation) (*gsm_map.LocationInfor
 		li.GeodeticInformation = &gd
 	}
 
-	cell, err := convertCellIdOrSaiToWire(loc.CellGlobalId, loc.LAI)
+	cell, err := convertCellIdOrSaiToWire(loc.CellGlobalId, loc.LAI, loc.SAIPresent)
 	if err != nil {
 		return nil, fmt.Errorf("CellGlobalIdOrServiceAreaIdOrLAI: %w", err)
 	}
@@ -330,7 +330,7 @@ func convertGPRSLocationToAsn1(loc *GPRSLocationInformation) (*gsm_map.LocationI
 		li.AgeOfLocationInformation = &age
 	}
 
-	cell, err := convertCellIdOrSaiToWire(loc.CellGlobalId, loc.LAI)
+	cell, err := convertCellIdOrSaiToWire(loc.CellGlobalId, loc.LAI, loc.SAIPresent)
 	if err != nil {
 		return nil, fmt.Errorf("CellGlobalIdOrServiceAreaIdOrLAI: %w", err)
 	}

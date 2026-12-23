@@ -60,7 +60,7 @@ func convertInformServiceCentreToArg(i *InformServiceCentre) (*gsm_map.InformSer
 	arg := &gsm_map.InformServiceCentreArg{}
 
 	if i.StoredMSISDN != "" {
-		encoded, err := encodeAddressField(i.StoredMSISDN, i.StoredMSISDNNature, i.StoredMSISDNPlan)
+		encoded, err := encodeMSISDN(i.StoredMSISDN, i.StoredMSISDNNature, i.StoredMSISDNPlan)
 		if err != nil {
 			return nil, fmt.Errorf("encoding StoredMSISDN: %w", err)
 		}

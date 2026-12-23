@@ -444,11 +444,6 @@ func TestUSSDArgRoundTrip(t *testing.T) {
 		name := fmt.Sprintf("msisdn %s nature=0x%02X plan=0x%02X", m.digits, m.nature, m.plan)
 		cases = append(cases, tc{name, &USSDArg{DataCodingScheme: USSDDataCodingSchemeGSM7, USSDString: gsm, MSISDN: m.digits, MSISDNNature: m.nature, MSISDNPlan: m.plan}})
 	}
-	ap := AlertingCategory3
-	cases = append(cases, tc{"alerting + msisdn", &USSDArg{
-		DataCodingScheme: USSDDataCodingSchemeUCS2, USSDString: ussdText(t, USSDDataCodingSchemeUCS2, "Hi"),
-		AlertingPattern: &ap, MSISDN: "27761485722", MSISDNNature: 0x10, MSISDNPlan: 0x01,
-	}})
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -479,23 +474,36 @@ func TestUSSDArgRoundTrip(t *testing.T) {
 	}
 }
 
-func TestUSSDArgMarshalDoesNotAliasInput(t *testing.T) {
-	in := &USSDArg{DataCodingScheme: USSDDataCodingSchemeGSM7, USSDString: []byte{0x31, 0x32}}
-	w, err := convertUSSDArgToWire(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.UssdString[0] = 0xFF
-	if in.USSDString[0] != 0x31 {
-		t.Error("converter output aliases the caller's USSDString")
-	}
-	out, err := convertWireToUSSDArg(w)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out.USSDString[1] = 0xEE
-	if w.UssdString[1] != 0x32 {
-		t.Error("converter output aliases the wire USSDString")
+func TestUSSDOwnership(t *testing.T) {
+	for _, arg := range []bool{false, true} {
+		payload := HexBytes{0x31, 0x32}
+		var msg marshaler = &USSDRes{USSDString: payload}
+		if arg {
+			msg = &USSDArg{USSDString: payload}
+		}
+		data, err := msg.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload[0] = 0xff
+		var got HexBytes
+		if arg {
+			v, err := ParseUSSDArg(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = v.USSDString
+		} else {
+			v, err := ParseUSSDRes(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = v.USSDString
+		}
+		clear(data)
+		if !bytes.Equal(got, []byte{0x31, 0x32}) {
+			t.Errorf("%T: returned data aliases input: %x", msg, got)
+		}
 	}
 }
 

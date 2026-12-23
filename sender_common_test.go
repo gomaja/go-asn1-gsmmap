@@ -512,12 +512,18 @@ func TestSenderPLMNDigits(t *testing.T) {
 
 // TS 29.002 V19.1.0 §17.7.13 AreaIdentification codes MCC and any included MNC.
 func TestSenderAreaCountryMCC(t *testing.T) {
-	for unused := byte(0); unused < 16; unused++ {
-		b := HexBytes{0x21, unused<<4 | 3}
+	for filler := byte(0); filler < 16; filler++ {
+		b := HexBytes{0x21, filler<<4 | 3}
 		v := semPSLArg()
 		v.IMSI = "001010123456789"
 		v.AreaEventInfo = &AreaEventInfo{AreaDefinition: AreaDefinition{AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: b}}}}
 		wire, err := v.Marshal()
+		if filler != 0xf {
+			if !errors.Is(err, ErrAreaCountryCodeFiller) {
+				t.Fatalf("%x: %v", b, err)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -570,13 +576,13 @@ func senderCommonLenientCases() []semLenientCase {
 }
 
 // TS 29.002 V19.1.0 §17.7.13 AreaIdentification assigns octet 3 to MNC digits.
-func TestSenderAreaCountryIncludedMNC(t *testing.T) {
-	for length := 3; length <= 7; length++ {
+func TestSenderAreaIncludedMNC(t *testing.T) {
+	for typ, length := range map[AreaType]int{AreaTypePlmnId: 3, AreaTypeLocationAreaId: 5, AreaTypeRoutingAreaId: 6, AreaTypeCellGlobalId: 7, AreaTypeUtranCellId: 7} {
 		for _, prefix := range []HexBytes{{0x21, 0xf3, 0x54}, {0x21, 0x63, 0x54}, {0x21, 0xa3, 0x54}, {0x21, 0xf3, 0xfa}, {0x21, 0xf3, 0xf4}} {
 			raw := make(HexBytes, length)
 			copy(raw, prefix)
 			in := senderPSLArg()
-			in.AreaEventInfo = &AreaEventInfo{AreaDefinition: AreaDefinition{AreaList: AreaList{{AreaType: AreaTypeCountryCode, AreaIdentification: raw}}}}
+			in.AreaEventInfo = &AreaEventInfo{AreaDefinition: AreaDefinition{AreaList: AreaList{{AreaType: typ, AreaIdentification: raw}}}}
 			data, err := in.Marshal()
 			if prefix[1] == 0xa3 || prefix[2] == 0xfa || prefix[2] == 0xf4 {
 				if !errors.Is(err, identity.ErrPLMNIdentityDigits) {
@@ -592,7 +598,7 @@ func TestSenderAreaCountryIncludedMNC(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !bytes.Equal(got.AreaEventInfo.AreaDefinition.AreaList[0].AreaIdentification, raw) {
-				t.Fatalf("country area changed: %x", raw)
+				t.Fatalf("area changed: %x", raw)
 			}
 		}
 	}

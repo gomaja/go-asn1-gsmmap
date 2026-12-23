@@ -136,6 +136,9 @@ func convertWireToEpcAV(w *gsm_map.EPCAV) EpcAV {
 // convertSendAuthenticationInfoToArg converts the public SendAuthenticationInfo
 // into the wire-level gsm_map.SendAuthenticationInfoArg.
 func convertSendAuthenticationInfoToArg(s *SendAuthenticationInfo) (*gsm_map.SendAuthenticationInfoArg, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	imsiBytes, err := encodeIdentityDigits(identityIMSI, s.IMSI)
 	if err != nil {
 		return nil, fmt.Errorf(errEncodingIMSI, err)
@@ -162,6 +165,18 @@ func convertSendAuthenticationInfoToArg(s *SendAuthenticationInfo) (*gsm_map.Sen
 		}
 		v := *s.RequestingNodeType
 		arg.RequestingNodeType = &v
+	}
+	// TS 29.002 V19.1.0 §§8.5.2.1, 8.5.2.3.
+	if s.RequestingNodeType != nil && *s.RequestingNodeType == RequestingNodeBsf && s.NumberOfRequestedVectors > 1 {
+		return nil, ErrSaiBsfVectorCount
+	}
+	// A single category uses MME or SGSN even on a combined node.
+	combined := s.RequestingNodeType != nil && *s.RequestingNodeType == RequestingNodeMmeSgsn
+	if s.NumberOfRequestedAdditionalVectors != nil && !combined {
+		return nil, ErrSaiAdditionalVectorsNode
+	}
+	if (combined || s.AdditionalVectorsAreForEPS) && s.NumberOfRequestedAdditionalVectors == nil {
+		return nil, ErrSaiMissingAdditionalVectors
 	}
 	if len(s.RequestingPLMNId) > 0 {
 		if err := validatePLMNIdentityDigits(s.RequestingPLMNId, "SendAuthenticationInfo.RequestingPLMNId"); err != nil {

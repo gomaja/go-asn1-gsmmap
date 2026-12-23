@@ -37,3 +37,13 @@ func TestDecodeSingleByte(t *testing.T) {
 		t.Errorf("expected empty digits for single-byte input, got %x", digits)
 	}
 }
+
+func TestDecodeOwnsDigits(t *testing.T) {
+	wire := []byte{0x91, 0x21, 0x43}
+	_, _, _, digits := Decode(wire)
+	wire[1] = 0
+	digits[1] = 0
+	if digits[0] != 0x21 || wire[2] != 0x43 {
+		t.Fatal("Decode returned a view into its input")
+	}
+}

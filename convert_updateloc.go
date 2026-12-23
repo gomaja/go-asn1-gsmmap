@@ -136,7 +136,7 @@ func convertUpdateLocationToArg(u *UpdateLocation) (*gsm_map.UpdateLocationArg, 
 		for i, raw := range u.PagingArea {
 			// Each entry is a LocationArea CHOICE. Decode enforces
 			// 3GPP TS 29.002 V19.1.0 §17.1.1; Marshal freshly encodes it.
-			var la gsm_map.LocationArea
+			la := &pa.Values[i]
 			err := la.UnmarshalBER(raw)
 			if err != nil {
 				return nil, fmt.Errorf("PagingArea[%d]: %w", i, err)
@@ -146,7 +146,6 @@ func convertUpdateLocationToArg(u *UpdateLocation) (*gsm_map.UpdateLocationArg, 
 					return nil, err
 				}
 			}
-			pa.Values[i] = la
 		}
 		arg.PagingArea = &pa
 	}
@@ -272,8 +271,8 @@ func convertArgToUpdateLocation(arg *gsm_map.UpdateLocationArg) (*UpdateLocation
 
 	if arg.PagingArea != nil && len(arg.PagingArea.Values) > 0 {
 		pa := make([]HexBytes, len(arg.PagingArea.Values))
-		for i, la := range arg.PagingArea.Values {
-			encoded, err := la.MarshalBER()
+		for i := range arg.PagingArea.Values {
+			encoded, err := arg.PagingArea.Values[i].MarshalBER()
 			if err != nil {
 				return nil, fmt.Errorf("PagingArea[%d]: %w", i, err)
 			}

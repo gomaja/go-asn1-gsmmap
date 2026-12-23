@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 
 	identity "github.com/gomaja/go-3gpp-identity"
+	"github.com/gomaja/go-asn1-gsmmap/address"
 	gsm_map "github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
 	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map/runtime/ber"
 	"github.com/google/go-cmp/cmp"
@@ -25,14 +27,14 @@ type marshaler interface {
 func asParser[T any](parse func([]byte) (*T, error)) func([]byte) (marshaler, error) {
 	return func(data []byte) (marshaler, error) {
 		v, err := parse(data)
-		if err != nil || v == nil {
+		if v == nil {
 			return nil, err
 		}
 		m, ok := any(v).(marshaler)
 		if !ok {
 			panic("parsed type has no Marshal method")
 		}
-		return m, nil
+		return m, err
 	}
 }
 
@@ -149,6 +151,25 @@ func berSeeds(tb testing.TB) [][]byte {
 // strictEncodeErrors lists values Parse accepts but Marshal rejects. The
 // reasons include receiver mappings and deliberate decode leniency:
 var strictEncodeErrors = []error{
+	// Sender-only cross-field and address constraints.
+	ErrMoFsmAddresses,
+	ErrMtFsmAddresses,
+	ErrCorrelationIDFields,
+	ErrMoFsmCorrelationOutcome,
+	ErrMtFsmMissingSmsGmscAddress,
+	ErrSingleAttemptDeliveryOutcome,
+	ErrMSISDNInvalid,
+	ErrSaiAdditionalVectorsNode,
+	ErrSaiMissingAdditionalVectors,
+	ErrSaiBsfVectorCount,
+	ErrUSSDArgumentFields,
+	ErrAreaIdentificationLength,
+	ErrAreaCountryCodeFiller,
+	ErrLCSMissingAdditionalNumber,
+	ErrMtFsmUnexpectedTPDUType,
+	ErrMtFsmInvalidSmsGmscAddress,
+	ErrAscConflictingInterfaces,
+	ErrSAIPresentWithoutSAI,
 	// 3GPP TS 29.002 V19.1.0 §17.7.7: Parse keeps conflicting call-barred indicators and unknown additional roaming causes.
 	ErrExtensibleCallBarredParamMutuallyExclusiveIndicators,
 	ErrAdditionalRoamingNotAllowedCauseInvalid,
@@ -330,8 +351,18 @@ var strictEncodeErrors = []error{
 	ErrLCSClientTypeInvalid,
 }
 
-// isStrictEncodeError reports whether err is one of strictEncodeErrors.
-func isStrictEncodeError(err error) bool {
+// isStrictEncodeError reports whether a sender rule prevents re-encoding v.
+func isStrictEncodeError(v marshaler, err error) bool {
+	// TS 29.002 V19.1.0 §§12.1.3, 12.3.3. Parse preserves an absent
+	// IMSI. Only these two senders require it with the dummy MSISDN.
+	if errors.Is(err, identity.ErrEmpty) {
+		switch m := v.(type) {
+		case *SriSm:
+			return m.MSISDN == dummyMSISDN && m.IMSI == ""
+		case *ReportSMDeliveryStatus:
+			return m.MSISDN == dummyMSISDN && m.IMSI == ""
+		}
+	}
 	for _, e := range strictEncodeErrors {
 		if errors.Is(err, e) {
 			return true
@@ -359,7 +390,7 @@ func FuzzParse(f *testing.F) {
 
 // checkParseRoundTrip applies the FuzzParse property to data and parse:
 // an error comes without a value; a parsed value marshals, unless Marshal
-// reports one of strictEncodeErrors or opaque content prevents fresh encoding;
+// a sender rule or opaque content prevents fresh encoding;
 // and the marshalled octets parse back to an equal normalized value of the same type.
 func checkParseRoundTrip(name string, parse func([]byte) (marshaler, error), data []byte) error {
 	v, err := parse(data)
@@ -372,7 +403,7 @@ func checkParseRoundTrip(name string, parse func([]byte) (marshaler, error), dat
 	enc, err := v.Marshal()
 	opaqueErr := freshenOpaquePDPEntries(v)
 	if err != nil {
-		if isStrictEncodeError(err) {
+		if isStrictEncodeError(v, err) {
 			return nil
 		}
 		if errors.Is(opaqueErr, ber.ErrInvalidValue) && errors.Is(err, ber.ErrInvalidValue) {
@@ -387,7 +418,7 @@ func checkParseRoundTrip(name string, parse func([]byte) (marshaler, error), dat
 	if err != nil {
 		return fmt.Errorf("%s: re-parsing marshalled value: %w\nwire %x", name, err, enc)
 	}
-	if diff := cmp.Diff(v, again, equateTPDU, cmpopts.EquateEmpty()); diff != "" {
+	if diff := cmp.Diff(v, again, equateTPDU, dummyAddressDefaults, cmpopts.EquateEmpty()); diff != "" {
 		return fmt.Errorf("%s round trip (-first +second):\n%s\nwire %x", name, diff, data)
 	}
 	if reflect.TypeOf(v) != reflect.TypeOf(again) {
@@ -395,6 +426,28 @@ func checkParseRoundTrip(name string, parse func([]byte) (marshaler, error), dat
 	}
 	return nil
 }
+
+// Marshal fills unknown metadata only on the TS 23.003 §3.3 dummy.
+// Match that exact transition for MSISDN, StoredMSISDN and AdditionalMSISDN.
+var dummyAddressDefaults = cmp.FilterPath(func(p cmp.Path) bool {
+	field, ok := p.Last().(cmp.StructField)
+	if !ok {
+		return false
+	}
+	name := field.Name()
+	var want uint64
+	switch {
+	case strings.HasSuffix(name, "MSISDNNature"):
+		name, want = strings.TrimSuffix(name, "Nature"), address.NatureInternational
+	case strings.HasSuffix(name, "MSISDNPlan"):
+		name, want = strings.TrimSuffix(name, "Plan"), address.PlanISDN
+	default:
+		return false
+	}
+	before, after := field.Values()
+	parent, _ := p.Index(-2).Values()
+	return before.Uint() == 0 && after.Uint() == want && parent.FieldByName(name).String() == dummyMSISDN
+}, cmp.Ignore())
 
 // freshenOpaquePDPEntries normalizes the expected value to Marshal's fresh
 // encoding. Parse retains BER entries as received (TS 29.002 V19.1.0 §17.1.4);
@@ -443,5 +496,24 @@ func TestParseInformServiceCentreStoredMSISDNWithoutDigits(t *testing.T) {
 	}
 	if _, err := ParseInformServiceCentre(data); !errors.Is(err, ErrIscStoredMSISDNDecodedEmpty) {
 		t.Errorf("err = %v, want ErrIscStoredMSISDNDecodedEmpty", err)
+	}
+}
+
+func TestParserAdaptersExposePartialResults(t *testing.T) {
+	failure := errors.New("partial parse")
+	faulty := func([]byte, ...ParseOption) (*SriSm, error) { return &SriSm{}, failure }
+	strict := asParser(withoutParseOptions(faulty))
+	tolerant := asTolerantParser(faulty)
+	for name, parse := range map[string]func([]byte) (marshaler, error){
+		"strict": strict,
+		"tolerant": func(b []byte) (marshaler, error) {
+			var reports []Violation
+			return tolerant(b, WithTolerance(&reports))
+		},
+	} {
+		v, err := parse(nil)
+		if v == nil || !errors.Is(err, failure) || checkParseRoundTrip(name, parse, nil) == nil {
+			t.Errorf("%s masked partial result", name)
+		}
 	}
 }

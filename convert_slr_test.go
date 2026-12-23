@@ -56,6 +56,7 @@ func TestLCSLocationInfoRoundTrip(t *testing.T) {
 				LcsCapabilitySet1: true,
 				LcsCapabilitySet3: true,
 			},
+			AdditionalNumber: &AdditionalNumber{SgsnNumber: "31660000000"},
 			AdditionalLCSCapabilitySets: &SupportedLCSCapabilitySets{
 				LcsCapabilitySet2: true,
 			},

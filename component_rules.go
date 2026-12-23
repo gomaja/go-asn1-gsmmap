@@ -125,90 +125,167 @@ func (r componentVersionRule) violation() error {
 	return fmt.Errorf("%w: %s, %s, %s: %s", ErrVersionRule, r.edition, r.module, location, r.text)
 }
 
-// Operation prohibitions are checked before role presence and ERRORS membership:
-// all component forms of an operation excluded from the version are excluded.
-func (c ComponentCodec) checkComponentOperation(opCode int64) error {
-	for _, r := range componentVersionRules() {
-		if r.kind == componentRuleOperation && r.applies(c) && r.opCode == opCode {
-			return r.violation()
+// The table has three distinct sets of constraints. Versions above 3 use
+// the open-ended TS rules. Never cache an arbitrary version from a peer.
+type componentRuleIndex struct {
+	operations map[int64]int
+	parameters []int
+	targets    map[reflect.Type][]int
+}
+
+var (
+	componentRuleIndexesOnce  sync.Once
+	componentRuleIndexesValue map[ComponentCodec]componentRuleIndex
+)
+
+// Keep the rule table and its reflected types out of binaries that never use the component codec.
+func componentRuleIndexes() map[ComponentCodec]componentRuleIndex {
+	componentRuleIndexesOnce.Do(func() { componentRuleIndexesValue = buildComponentRuleIndexes() })
+	return componentRuleIndexesValue
+}
+
+func buildComponentRuleIndexes() map[ComponentCodec]componentRuleIndex {
+	indexes := make(map[ComponentCodec]componentRuleIndex)
+	for _, c := range []ComponentCodec{{EditionPhase2, 2}, {EditionTS29002, 2}, {EditionTS29002, 3}} {
+		index := componentRuleIndex{operations: make(map[int64]int), targets: make(map[reflect.Type][]int)}
+		for i, r := range componentVersionRules() {
+			if !r.applies(c) {
+				continue
+			}
+			switch {
+			case r.kind == componentRuleOperation:
+				index.operations[r.opCode] = i
+			case r.target != nil:
+				index.targets[r.target] = append(index.targets[r.target], i)
+			default:
+				index.parameters = append(index.parameters, i)
+			}
 		}
+		indexes[c] = index
+	}
+	return indexes
+}
+
+func (c ComponentCodec) ruleIndex() componentRuleIndex {
+	c.version = min(c.version, 3)
+	return componentRuleIndexes()[c]
+}
+
+// Operation prohibitions precede role presence and ERRORS membership.
+func (c ComponentCodec) checkComponentOperation(opCode int64) error {
+	if i, ok := c.ruleIndex().operations[opCode]; ok {
+		return componentVersionRules()[i].violation()
 	}
 	return nil
 }
 
 func (c ComponentCodec) checkComponentRules(opCode, errorCode int64, role componentRole, value any) error {
-	for _, r := range componentVersionRules() {
-		if !r.applies(c) || r.kind == componentRuleOperation {
-			continue
-		}
-		if r.target != nil {
-			if r.breaksValue(reflect.ValueOf(value), make(map[uintptr]bool)) {
-				return r.violation()
-			}
-			continue
-		}
+	index := c.ruleIndex()
+	rules := componentVersionRules()
+	// Retain table precedence even if several fields violate different rules.
+	first := len(rules)
+	for _, i := range index.parameters {
+		r := &rules[i]
 		if (r.opCode != 0 && r.opCode != opCode) || (r.errorCode != 0 && r.errorCode != errorCode) {
 			continue
 		}
-		if r.kind == componentRuleError {
-			if role == componentError {
-				return r.violation()
-			}
-		} else if role == r.role && ((r.kind == componentRuleParameterAbsent && value != nil) ||
-			(r.kind == componentRuleParameterPresent && value == nil)) {
-			return r.violation()
+		if r.kind == componentRuleError && role == componentError ||
+			r.role == role && (r.kind == componentRuleParameterAbsent && value != nil || r.kind == componentRuleParameterPresent && value == nil) {
+			first = i
+			break
 		}
 	}
-	return nil
+	if value != nil && len(index.targets) != 0 {
+		walk := componentRuleWalk{rules: rules, targets: index.targets, first: first, seen: make(map[componentVisit]bool)}
+		walk.visit(reflect.ValueOf(value))
+		first = walk.first
+	}
+	if first == len(rules) {
+		return nil
+	}
+	return rules[first].violation()
 }
 
-// Only exported value fields are visited. Raw unknown additions and private BER
-// replay state do not claim a schema, so their bytes are not interpreted here.
-// Pointer identities prevent a caller-supplied cyclic value from recursing forever.
-func (r componentVersionRule) breaksValue(v reflect.Value, seen map[uintptr]bool) bool {
-	if !v.IsValid() {
-		return false
+type componentVisit struct {
+	typ    reflect.Type
+	ptr    uintptr
+	length int
+}
+
+type componentRuleWalk struct {
+	rules   []componentVersionRule
+	targets map[reflect.Type][]int
+	first   int
+	seen    map[componentVisit]bool
+}
+
+// Visit each exported MAP value once. A pointer and its first field can
+// share an address, so cycle detection includes the type. Opaque additions
+// and private replay state do not carry a schema to validate here.
+func (w *componentRuleWalk) visit(v reflect.Value) {
+	if !v.IsValid() || w.first == 0 {
+		return
 	}
-	if v.Type() == r.target {
-		field := v
-		if r.field != "" {
-			field = v.FieldByName(r.field)
-		}
-		switch r.kind {
-		case componentRuleFieldAbsent:
-			return !field.IsNil()
-		case componentRuleFieldPresent:
-			return field.IsNil()
-		case componentRuleInteger:
-			return field.Int() == r.number
+	for _, i := range w.targets[v.Type()] {
+		if i < w.first && w.rules[i].violates(v) {
+			w.first = i
 		}
 	}
 	switch v.Kind() {
-	case reflect.Pointer:
-		if v.IsNil() || seen[v.Pointer()] {
-			return false
+	case reflect.Pointer, reflect.Slice, reflect.Map:
+		if v.IsNil() {
+			return
 		}
-		seen[v.Pointer()] = true
-		return r.breaksValue(v.Elem(), seen)
+		key := componentVisit{typ: v.Type(), ptr: v.Pointer()}
+		if v.Kind() == reflect.Slice {
+			if v.Type().Elem().Kind() == reflect.Uint8 {
+				return
+			}
+			key.length = v.Len()
+		}
+		if w.seen[key] {
+			return
+		}
+		w.seen[key] = true
+		switch v.Kind() {
+		case reflect.Pointer:
+			w.visit(v.Elem())
+			return
+		case reflect.Map:
+			for it := v.MapRange(); it.Next(); {
+				w.visit(it.Key())
+				w.visit(it.Value())
+			}
+			return
+		}
+		fallthrough
+	case reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			w.visit(v.Index(i))
+		}
 	case reflect.Interface:
-		return r.breaksValue(v.Elem(), seen)
+		w.visit(v.Elem())
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
 			field := v.Type().Field(i)
-			if field.IsExported() && field.Tag.Get("asn1") != "-" && r.breaksValue(v.Field(i), seen) {
-				return true
+			if field.IsExported() && field.Tag.Get("asn1") != "-" {
+				w.visit(v.Field(i))
 			}
 		}
-	case reflect.Slice:
-		// No constrained MAP type is an octet. Avoid traversing opaque octets.
-		if v.Type().Elem().Kind() == reflect.Uint8 {
-			return false
-		}
-		for i := 0; i < v.Len(); i++ {
-			if r.breaksValue(v.Index(i), seen) {
-				return true
-			}
-		}
+	}
+}
+
+func (r *componentVersionRule) violates(v reflect.Value) bool {
+	if r.field != "" {
+		v = v.FieldByName(r.field)
+	}
+	switch r.kind {
+	case componentRuleFieldAbsent:
+		return !v.IsNil()
+	case componentRuleFieldPresent:
+		return v.IsNil()
+	case componentRuleInteger:
+		return v.Int() == r.number
 	}
 	return false
 }

@@ -17,6 +17,9 @@ func isDefinedSmRpMti(v gsm_map.SMRPMTI) bool {
 }
 
 func convertSriSmToArg(s *SriSm) (*gsm_map.RoutingInfoForSMArg, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	// msisdn and serviceCentreAddress are non-OPTIONAL in
 	// RoutingInfoForSM-Arg per 3GPP TS 29.002 V19.1.0 §17.7.6.
 	if s.MSISDN == "" {
@@ -26,7 +29,7 @@ func convertSriSmToArg(s *SriSm) (*gsm_map.RoutingInfoForSMArg, error) {
 		return nil, ErrSriSmMissingServiceCentreAddress
 	}
 
-	msisdn, err := encodeAddressField(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
+	msisdn, err := encodeMSISDN(s.MSISDN, s.MSISDNNature, s.MSISDNPlan)
 	if err != nil {
 		return nil, fmt.Errorf("encoding MSISDN: %w", err)
 	}
@@ -70,20 +73,16 @@ func convertSriSmToArg(s *SriSm) (*gsm_map.RoutingInfoForSMArg, error) {
 
 	arg.IpSmGwGuidanceIndicator = boolToNullPtr(s.IpSmGwGuidanceIndicator)
 
-	if s.IMSI != "" {
-		imsiBytes, err := encodeIdentityDigits(identityIMSI, s.IMSI)
-		if err != nil {
-			return nil, fmt.Errorf("encoding IMSI: %w", err)
-		}
-		v := imsiBytes
-		arg.Imsi = &v
+	arg.Imsi, err = encodeSMDestinationIMSI(s.MSISDN, s.IMSI)
+	if err != nil {
+		return nil, fmt.Errorf("encoding IMSI: %w", err)
 	}
 
 	arg.SingleAttemptDelivery = boolToNullPtr(s.SingleAttemptDelivery)
 	arg.T4TriggerIndicator = boolToNullPtr(s.T4TriggerIndicator)
 
 	if s.CorrelationID != nil {
-		cid, err := convertCorrelationIDToWire(s.CorrelationID)
+		cid, err := convertDestinationCorrelationID(s.CorrelationID, s.MSISDN)
 		if err != nil {
 			return nil, fmt.Errorf("CorrelationID: %w", err)
 		}
