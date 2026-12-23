@@ -1,6 +1,7 @@
 package gsmmap
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/bits"
@@ -354,6 +355,36 @@ func TestSenderLCSGeographicalShapes(t *testing.T) {
 	// §17.7.13: a deferred PSL response's location estimate is ignored.
 	in = &ProvideSubscriberLocationRes{LocationEstimate: HexBytes{0xf0, 1}, DeferredmtLrResponseIndicator: true}
 	senderLCSCheck(t, in, asParser(ParseProvideSubscriberLocationRes), nil)
+}
+
+// TS 23.032 V19.0.0 §§5.3, 7.3.3: octets 8 and 9 encode the semi-major and semi-minor axes.
+func TestLCSEllipseAxisOrder(t *testing.T) {
+	inverted := HexBytes{0x30, 0, 0, 0, 0, 0, 0, 1, 2, 0, 90}
+	equal := HexBytes{0x30, 0, 0, 0, 0, 0, 0, 2, 2, 0, 90}
+	t.Run("send/Ext", func(t *testing.T) {
+		senderLCSGeography(t, inverted, false, ErrExtGeographicalInformationInvalid)
+		senderLCSGeography(t, inverted, false, gad.ErrAxisOrder)
+		senderLCSGeography(t, equal, false, nil)
+	})
+	t.Run("send/Add", func(t *testing.T) {
+		senderLCSGeography(t, inverted, true, ErrAddGeographicalInformationInvalid)
+		senderLCSGeography(t, inverted, true, gad.ErrAxisOrder)
+		senderLCSGeography(t, equal, true, nil)
+	})
+	for _, v := range []HexBytes{inverted, equal} {
+		for _, slr := range []bool{false, true} {
+			t.Run(fmt.Sprintf("receive/%x/slr=%v", v, slr), func(t *testing.T) {
+				ext, add, err := lcsRuleParseGeography(t, slr, v, nil, nil, false)
+				if err != nil || !bytes.Equal(ext, v) || add != nil {
+					t.Fatalf("Ext: ext=%x add=%x err=%v", ext, add, err)
+				}
+				ext, add, err = lcsRuleParseGeography(t, slr, []byte{0x30}, v, nil, false)
+				if err != nil || ext != nil || !bytes.Equal(add, v) {
+					t.Fatalf("Add: ext=%x add=%x err=%v", ext, add, err)
+				}
+			})
+		}
+	}
 }
 
 // TS 23.032 V19.0.0 §7.3 figures 6,6a,9,10 and high accuracy figures explicitly zero these bits.

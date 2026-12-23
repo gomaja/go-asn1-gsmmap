@@ -1,7 +1,6 @@
 package gsmmap
 
 import (
-	"bytes"
 	"fmt"
 
 	gsm_map "github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
@@ -111,13 +110,8 @@ func validateSenderGeographicalInformation(b []byte) error {
 // only after the final odd digit, so neither inside the digits nor as a
 // trailing filler octet.
 func validateSenderRouteingNumber(b []byte) error {
-	digits, err := tbcd.Decode(b)
-	if err != nil {
+	if err := tbcd.ValidateCanonical(b); err != nil {
 		return fmt.Errorf("%w: %w", ErrRouteingNumberTBCDInvalid, err)
-	}
-	// Decode returns digits of the TBCD alphabet only, which Encode accepts.
-	if enc, _ := tbcd.Encode(digits); !bytes.Equal(enc, b) {
-		return fmt.Errorf("%w: trailing filler octet", ErrRouteingNumberTBCDInvalid)
 	}
 	return nil
 }

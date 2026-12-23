@@ -80,16 +80,29 @@ func receiveVelocityEstimate(v *gsm_map.VelocityEstimate) (VelocityEstimate, err
 func validateSendGeographicalInformation(ext, add []byte, ignoreExt bool) error {
 	// Values outside ASN.1 SIZE bounds are left to the BER codec.
 	if !ignoreExt && len(ext) > 1 && len(ext) <= int(gsm_map.MaxExtGeographicalInformation) {
-		if err := checkGeographicalInformation(ext, false); err != nil {
+		if err := checkSendGeographicalInformation(ext, false); err != nil {
 			return fmt.Errorf("LocationEstimate: %w: %w", ErrExtGeographicalInformationInvalid, err)
 		}
 	}
 	if len(add) > 0 && len(add) <= int(gsm_map.MaxAddGeographicalInformation) {
-		if err := checkGeographicalInformation(add, true); err != nil {
+		if err := checkSendGeographicalInformation(add, true); err != nil {
 			return fmt.Errorf("AddLocationEstimate: %w: %w", ErrAddGeographicalInformationInvalid, err)
 		}
 	}
 	return nil
+}
+
+// Enforce horizontal axis order only on send (TS 23.032 V19.0.0 §§5.3–5.3b,
+// 5.6–5.6b). Receivers preserve the order supplied by the peer.
+func checkSendGeographicalInformation(b []byte, add bool) error {
+	if err := checkGeographicalInformation(b, add); err != nil {
+		return err
+	}
+	d, err := gad.Decode(b)
+	if err != nil {
+		return err
+	}
+	return gad.CheckAxes(d)
 }
 
 // locationEstimateBesideAdd returns the locationEstimate sent beside a

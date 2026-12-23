@@ -11,6 +11,7 @@ import (
 	gsm_map "github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
 	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map/runtime/ber"
 	"github.com/gomaja/go-gad"
+	"github.com/gomaja/go-tbcd"
 )
 
 func senderMobilityGPRS() *UpdateGprsLocation {
@@ -492,14 +493,26 @@ func TestSenderGeographicalInformation(t *testing.T) {
 
 // TS 29.002 V19.1.0 §17.7.8 TBCD-STRING permits filler only after the final odd digit.
 func TestSenderRouteingNumberTBCD(t *testing.T) {
-	for _, v := range []HexBytes{nil, {0x21}, {0xf1}, {0xba, 0xdc, 0xfe}, {0x1f}, {0xff}, {0x21, 0xff}, {0xf1, 0x21}} {
+	for _, tc := range []struct {
+		value HexBytes
+		cause error
+	}{
+		{nil, nil},
+		{HexBytes{0x21}, nil},
+		{HexBytes{0xf1}, nil},
+		{HexBytes{0xba, 0xdc, 0xfe}, nil},
+		{HexBytes{0x1f}, tbcd.ErrMisplacedFiller},
+		{HexBytes{0xff}, tbcd.ErrFillerOctet},
+		{HexBytes{0x21, 0xff}, tbcd.ErrFillerOctet},
+		{HexBytes{0xf1, 0x21}, tbcd.ErrMisplacedFiller},
+	} {
+		v := tc.value
 		for _, api := range []string{"ATI", "PSI", "SRI"} {
 			t.Run(fmt.Sprintf("%s/%x", api, v), func(t *testing.T) {
 				in, parse := senderMobilityCarrier(api, SubscriberInfo{MnpInfoRes: &MnpInfoRes{RouteingNumber: v}})
-				bad := reflect.DeepEqual(v, HexBytes{0x1f}) || reflect.DeepEqual(v, HexBytes{0xff}) || reflect.DeepEqual(v, HexBytes{0x21, 0xff}) || reflect.DeepEqual(v, HexBytes{0xf1, 0x21})
-				if bad {
-					if _, err := in.Marshal(); !errors.Is(err, ErrRouteingNumberTBCDInvalid) {
-						t.Fatal(err)
+				if tc.cause != nil {
+					if _, err := in.Marshal(); !errors.Is(err, ErrRouteingNumberTBCDInvalid) || !errors.Is(err, tc.cause) {
+						t.Fatalf("Marshal: %v, want %v wrapping %v", err, ErrRouteingNumberTBCDInvalid, tc.cause)
 					}
 					raw := []byte(v)
 					senderMobilityReceivedSubscriber(t, api, gsm_map.SubscriberInfo{MnpInfoRes: &gsm_map.MNPInfoRes{RouteingNumber: &raw}}, in, ErrRouteingNumberTBCDInvalid)

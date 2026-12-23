@@ -5,9 +5,9 @@ go 1.26.9
 require (
 	github.com/gomaja/go-3gpp-identity v0.0.0-20261015070659-866133e946dc
 	github.com/gomaja/go-asn1 v0.0.0-20261217224343-4f505877852d
-	github.com/gomaja/go-gad v0.0.0-20261015090110-463e9e2108fc
-	github.com/gomaja/go-sms v0.0.0-20261101170416-c1b86051a1b3
-	github.com/gomaja/go-tbcd v0.0.0-20261015073026-64bd86dfe62e
+	github.com/gomaja/go-gad v0.0.0-20261223025257-722f4ffd3ff0
+	github.com/gomaja/go-sms v0.0.0-20261223000457-46043c0a60e9
+	github.com/gomaja/go-tbcd v0.0.0-20261223024501-827883371843
 	github.com/google/go-cmp v0.7.0
 )
 
