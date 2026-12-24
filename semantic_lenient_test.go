@@ -98,6 +98,11 @@ func semLenientCases() []semLenientCase {
 			w.SmRPOA = gsm_map.NewSMRPOAMsisdn([]byte{0x91, 0x21})
 			return w
 		}},
+		{ErrSriSmInvalidSmRpSmea, asParser(withoutParseOptions(ParseSriSm)), func(*testing.T) semWire {
+			w := semMust(convertSriSmToArg(&SriSm{MSISDN: "12", ServiceCentreAddress: "34"}))
+			w.SmRPSMEA = &gsm_map.SMRPSMEA{3, 0x91, 0x21}
+			return w
+		}},
 		{ErrCorrelationIDFields, asParser(withoutParseOptions(ParseSriSm)), func(*testing.T) semWire {
 			w := semMust(convertSriSmToArg(&SriSm{MSISDN: "12", ServiceCentreAddress: "34"}))
 			w.CorrelationID = &gsm_map.CorrelationID{SipUriA: new(gsm_map.SIPURI("sip:a@example.com")), SipUriB: gsm_map.SIPURI("sip:b@example.com")}

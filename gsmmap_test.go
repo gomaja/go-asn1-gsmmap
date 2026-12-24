@@ -1338,7 +1338,7 @@ func TestSriSmFullStressRoundTrip(t *testing.T) {
 
 		GprsSupportIndicator:    true,
 		SmRpMti:                 &smRpMti,
-		SmRpSmea:                HexBytes{0x91, 0x13, 0x26, 0x09, 0x10},
+		SmRpSmea:                HexBytes{8, 0x91, 0x13, 0x26, 0x09, 0x10},
 		SmDeliveryNotIntended:   &smDni,
 		IpSmGwGuidanceIndicator: true,
 		IMSI:                    "204080", // HLR-ID

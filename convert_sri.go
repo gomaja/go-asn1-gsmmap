@@ -25,6 +25,9 @@ func validateSri(s *Sri) error {
 }
 
 func convertSriToArg(s *Sri) (*gsm_map.SendRoutingInfoArg, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	if err := validateSri(s); err != nil {
 		return nil, err
 	}

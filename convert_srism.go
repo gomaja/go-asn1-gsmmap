@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	gsm_map "github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
+	"github.com/gomaja/go-sms/encoding/tpdu"
+	"github.com/gomaja/go-tbcd"
 )
 
 // --- SRI-SM ---
@@ -14,6 +16,42 @@ import (
 // the decoder discards them.
 func isDefinedSmRpMti(v gsm_map.SMRPMTI) bool {
 	return v == 0 || v == 1
+}
+
+// TS 29.002 V19.1.0 §§7.6.8.17, 17.7.6 carry one complete TS 23.040
+// V20.1.0 §9.1.2.5 address. The length counts useful semi-octets, excluding
+// the TOA and any extended TOA. Parse preserves the received octets.
+func validateSMRPAddress(raw []byte) error {
+	if len(raw) < 2 {
+		return ErrSriSmInvalidSmRpSmea
+	}
+	digits := int(raw[0])
+	ton := tpdu.TypeOfNumber(raw[1] >> 4 & 7)
+	header := 2
+	if ton == tpdu.TonExtension {
+		header++
+	}
+	if len(raw) != header+(digits+1)/2 {
+		return ErrSriSmInvalidSmRpSmea
+	}
+	if ton == tpdu.TonAlphanumeric {
+		// An integral number of septets, rounded up to semi-octets.
+		septets := digits * 4 / 7
+		if raw[1]&0x0f != 0 || (septets*7+3)/4 != digits {
+			return ErrSriSmInvalidSmRpSmea
+		}
+		return nil
+	}
+	// §9.1.2.3 requires 1111 in the unused half-octet only.
+	value := raw[header:]
+	filler := len(value) > 0 && value[len(value)-1]>>4 == 0xf
+	if filler != (digits%2 != 0) {
+		return ErrSriSmInvalidSmRpSmea
+	}
+	if err := tbcd.ValidateCanonical(value); err != nil {
+		return fmt.Errorf("%w: %w", ErrSriSmInvalidSmRpSmea, err)
+	}
+	return nil
 }
 
 func convertSriSmToArg(s *SriSm) (*gsm_map.RoutingInfoForSMArg, error) {
@@ -57,6 +95,11 @@ func convertSriSmToArg(s *SriSm) (*gsm_map.RoutingInfoForSMArg, error) {
 	}
 
 	if len(s.SmRpSmea) > 0 {
+		if len(s.SmRpSmea) <= 12 {
+			if err := validateSMRPAddress(s.SmRpSmea); err != nil {
+				return nil, err
+			}
+		}
 		v := gsm_map.SMRPSMEA(s.SmRpSmea)
 		arg.SmRPSMEA = &v
 	}

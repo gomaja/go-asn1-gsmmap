@@ -10,6 +10,9 @@ import (
 // --- UpdateGprsLocation ---
 
 func convertUpdateGprsLocationToArg(u *UpdateGprsLocation) (*gsm_map.UpdateGprsLocationArg, error) {
+	if u == nil {
+		return nil, ErrNilArgument
+	}
 	if u.SgsnNumber == "" {
 		return nil, ErrUpdateGprsLocationMissingSgsnNumber
 	}

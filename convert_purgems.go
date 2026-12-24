@@ -11,6 +11,9 @@ import (
 // convertPurgeMSToArg converts the public PurgeMS into the wire-level
 // gsm_map.PurgeMSArg.
 func convertPurgeMSToArg(p *PurgeMS) (*gsm_map.PurgeMSArg, error) {
+	if p == nil {
+		return nil, ErrNilArgument
+	}
 	imsiBytes, err := encodeIdentityDigits(identityIMSI, p.IMSI)
 	if err != nil {
 		return nil, fmt.Errorf(errEncodingIMSI, err)

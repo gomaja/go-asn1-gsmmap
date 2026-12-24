@@ -27,6 +27,8 @@ func returnErrorMarshalCases() []struct {
 		{"unknown IMSI", 1, &UnknownSubscriberParam{UnknownSubscriberDiagnostic: new(UnknownSubscriberDiagnosticImsiUnknown)}, "30030a0100"},                        // diagnostic 0
 		{"unknown subscription", 1, &UnknownSubscriberParam{UnknownSubscriberDiagnostic: new(UnknownSubscriberDiagnosticGprsEpsSubscriptionUnknown)}, "30030a0101"}, // diagnostic 1
 		{"unknown NPDB", 1, &UnknownSubscriberParam{UnknownSubscriberDiagnostic: new(UnknownSubscriberDiagnosticNpdbMismatch)}, "30030a0102"},                       // diagnostic extension 2
+		{"delivery failure", 32, &SMDeliveryFailureCause{Cause: SMEnumeratedDeliveryFailureCauseScCongestion}, "30030a0104"},
+		{"delivery diagnostic", 32, &SMDeliveryFailureCause{Cause: SMEnumeratedDeliveryFailureCauseInvalidSMEAddress, DiagnosticInfo: HexBytes{0xab}}, "30060a01050401ab"},
 		{"SMS empty", 6, &AbsentSubscriberSMParam{}, "3000"},
 		{"SMS IMSI", 6, &AbsentSubscriberSMParam{IMSI: "001010"}, "30058103000101"},                                                                                                                                                // [1] IMSI
 		{"SMS user identifier", 6, &AbsentSubscriberSMParam{UserIdentifierAlert: "001010123456789"}, "300a830800010121436587f9"},                                                                                                   // [3] IMSI

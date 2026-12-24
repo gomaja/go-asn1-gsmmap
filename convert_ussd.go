@@ -7,7 +7,6 @@ package gsmmap
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
 )
@@ -53,6 +52,8 @@ func convertUSSDArgToWire(a *USSDArg) (*gsm_map.USSDArg, error) {
 	return out, nil
 }
 
+// UnmarshalBER owns the decoded octets. Transfer them to the public
+// argument or result when the temporary wire value goes out of scope.
 func convertWireToUSSDArg(w *gsm_map.USSDArg) (*USSDArg, error) {
 	if w == nil {
 		return nil, ErrUSSDArgNil
@@ -60,7 +61,7 @@ func convertWireToUSSDArg(w *gsm_map.USSDArg) (*USSDArg, error) {
 	dcs := USSDDataCodingScheme(w.UssdDataCodingScheme[0])
 	out := &USSDArg{
 		DataCodingScheme: dcs,
-		USSDString:       slices.Clone(w.UssdString),
+		USSDString:       HexBytes(w.UssdString),
 	}
 	if w.AlertingPattern != nil {
 		p := AlertingPattern((*w.AlertingPattern)[0])
@@ -95,6 +96,6 @@ func convertWireToUSSDRes(w *gsm_map.USSDRes) (*USSDRes, error) {
 	dcs := USSDDataCodingScheme(w.UssdDataCodingScheme[0])
 	return &USSDRes{
 		DataCodingScheme: dcs,
-		USSDString:       slices.Clone(w.UssdString),
+		USSDString:       HexBytes(w.UssdString),
 	}, nil
 }

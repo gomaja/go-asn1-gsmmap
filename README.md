@@ -37,7 +37,7 @@ Built on [go-asn1](https://github.com/gomaja/go-asn1)'s generated ASN.1 structs 
 | **unstructuredSS-Request** (USSD) | 60 | `USSDArg` | `USSDRes` |
 | **unstructuredSS-Notify** (USSD) | 61 | `USSDArg` | — |
 
-All 13 supported MAP ReturnError parameter types have `Marshal` methods and are decoded with `ParseReturnErrorParameter` (see [MAP errors](#map-errors)).
+All 14 supported MAP ReturnError parameter types have `Marshal` methods and are decoded with `ParseReturnErrorParameter` (see [MAP errors](#map-errors)).
 
 ## Install
 
@@ -1144,10 +1144,12 @@ if err != nil {
 fmt.Printf("ReturnError %s parameter %x\n", errorCode, parameter)
 ```
 
-Each of the 13 decoded types has a `Marshal` method. Types without public
+Each of the 14 decoded types has a `Marshal` method. Types without public
 fields encode as `3000`. To omit an optional parameter, omit its bytes in the
-component; a nil receiver returns `ErrReturnErrorParameterNil`. Only
-roamingNotAllowed requires a parameter (§17.6.6, §17.1.2).
+component. A nil receiver returns `ErrReturnErrorParameterNil`.
+Both roamingNotAllowed and sm-DeliveryFailure require a parameter (§§17.6.6, 17.1.2).
+For `MapErrorSMDeliveryFailure` (32), `SMDeliveryFailureCause` carries a mandatory
+`Cause` and optional `DiagnosticInfo` of 1 to 200 octets (§§17.7.7–17.7.8).
 
 The caller supplies dialogue and operation context. A v2 application context
 uses the bare alternative of CallBarredParam and SystemFailureParam, and a
@@ -1171,9 +1173,9 @@ ENUMERATED types. For example, compare a system failure's network resource with
 `gsmmap.NetworkResourceHlr`.
 
 It returns `(nil, nil)` for errors without a parameter (unknownAlphabet 71,
-ussd-Busy 72), for codes it does not decode, and for an empty parameter, except
-roamingNotAllowed, whose empty parameter returns
-`ErrRoamingNotAllowedParameterMissing`.
+ussd-Busy 72), for codes it does not decode, and for omitted optional parameters.
+Missing mandatory parameters return `ErrRoamingNotAllowedParameterMissing`
+or `ErrSMDeliveryFailureParameterMissing`.
 
 ## Design
 

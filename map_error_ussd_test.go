@@ -142,6 +142,7 @@ var dispatchedParamTypes = map[MapErrorCode]reflect.Type{
 	MapErrorCallBarred:                    reflect.TypeOf(&CallBarredParam{}),
 	MapErrorFacilityNotSupported:          reflect.TypeOf(&FacilityNotSupParam{}),
 	MapErrorAbsentSubscriber:              reflect.TypeOf(&AbsentSubscriberParam{}),
+	MapErrorSMDeliveryFailure:             reflect.TypeOf(&SMDeliveryFailureCause{}),
 	MapErrorSystemFailure:                 reflect.TypeOf(&SystemFailureParam{}),
 	MapErrorDataMissing:                   reflect.TypeOf(&DataMissingParam{}),
 	MapErrorUnexpectedDataValue:           reflect.TypeOf(&UnexpectedDataParam{}),
