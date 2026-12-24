@@ -78,11 +78,16 @@ func encodeAddressField(digits string, nature, plan uint8) ([]byte, error) {
 	if plan != 0 && plan != 1 && plan != 3 && plan != 4 && plan != 6 && plan != 8 && plan != 9 {
 		return nil, fmt.Errorf("numbering plan 0x%02X: %w", plan, ErrAddressPlanInvalid)
 	}
-	tbcdBytes, err := tbcd.Encode(digits)
+	// Encode into one owned buffer, including the header. Limit the
+	// preallocation to maxAddressLength (§17.7.8) until the digits are
+	// validated. The codec still checks each field's own SIZE.
+	out := make([]byte, 1, 1+(min(len(digits), 38)+1)/2)
+	out[0] = address.ExtensionNo | nature | plan
+	out, err := tbcd.AppendEncode(out, digits)
 	if err != nil {
 		return nil, err
 	}
-	return address.Encode(address.ExtensionNo, nature, plan, tbcdBytes), nil
+	return out, nil
 }
 
 // RFC 6733 §4.3.1: DiameterIdentity is ASCII; callers supply valid node/realm names.

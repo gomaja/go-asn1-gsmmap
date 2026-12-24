@@ -32,6 +32,9 @@ func (s *SriSm) Marshal() ([]byte, error) {
 
 // Marshal encodes SriSmRes into BER-encoded bytes.
 func (s *SriSmRes) Marshal() ([]byte, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertSriSmResToRes(s)
 	if err != nil {
 		return nil, fmt.Errorf("converting SriSmRes: %w", err)
@@ -58,6 +61,9 @@ func (m *MtFsm) Marshal() ([]byte, error) {
 
 // Marshal encodes MtFsmRes into BER-encoded bytes.
 func (r *MtFsmRes) Marshal() ([]byte, error) {
+	if r == nil {
+		return nil, ErrNilArgument
+	}
 	res := convertMtFsmResToRes(r)
 	data, err := res.MarshalBER(ber.WithoutBERReplay())
 	if err != nil {
@@ -81,6 +87,9 @@ func (m *MoFsm) Marshal() ([]byte, error) {
 
 // Marshal encodes MoFsmRes into BER-encoded bytes.
 func (r *MoFsmRes) Marshal() ([]byte, error) {
+	if r == nil {
+		return nil, ErrNilArgument
+	}
 	res := convertMoFsmResToRes(r)
 	data, err := res.MarshalBER(ber.WithoutBERReplay())
 	if err != nil {
@@ -104,6 +113,9 @@ func (u *UpdateLocation) Marshal() ([]byte, error) {
 
 // Marshal encodes UpdateLocationRes into BER-encoded bytes.
 func (u *UpdateLocationRes) Marshal() ([]byte, error) {
+	if u == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertUpdateLocationResToRes(u)
 	if err != nil {
 		return nil, fmt.Errorf("converting UpdateLocationRes: %w", err)
@@ -130,6 +142,9 @@ func (u *UpdateGprsLocation) Marshal() ([]byte, error) {
 
 // Marshal encodes UpdateGprsLocationRes into BER-encoded bytes.
 func (u *UpdateGprsLocationRes) Marshal() ([]byte, error) {
+	if u == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertUpdateGprsLocationResToRes(u)
 	if err != nil {
 		return nil, fmt.Errorf("converting UpdateGprsLocationRes: %w", err)
@@ -156,6 +171,9 @@ func (a *AnyTimeInterrogation) Marshal() ([]byte, error) {
 
 // Marshal encodes AnyTimeInterrogationRes into BER-encoded bytes.
 func (a *AnyTimeInterrogationRes) Marshal() ([]byte, error) {
+	if a == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertATIResToRes(a)
 	if err != nil {
 		return nil, fmt.Errorf("converting AnyTimeInterrogationRes: %w", err)
@@ -182,6 +200,9 @@ func (p *ProvideSubscriberInfo) Marshal() ([]byte, error) {
 
 // Marshal encodes ProvideSubscriberInfoRes (opCode 70) into BER-encoded bytes.
 func (p *ProvideSubscriberInfoRes) Marshal() ([]byte, error) {
+	if p == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertProvideSubscriberInfoResToRes(p)
 	if err != nil {
 		return nil, fmt.Errorf("converting ProvideSubscriberInfoRes: %w", err)
@@ -195,6 +216,9 @@ func (p *ProvideSubscriberInfoRes) Marshal() ([]byte, error) {
 
 // Marshal encodes SriRes into BER-encoded bytes.
 func (s *SriRes) Marshal() ([]byte, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertSriResToRes(s)
 	if err != nil {
 		return nil, fmt.Errorf("converting SriRes: %w", err)
@@ -265,6 +289,9 @@ func (p *PurgeMS) Marshal() ([]byte, error) {
 
 // Marshal encodes PurgeMSRes (opCode 67) into BER-encoded bytes.
 func (r *PurgeMSRes) Marshal() ([]byte, error) {
+	if r == nil {
+		return nil, ErrNilArgument
+	}
 	res := convertPurgeMSResToWire(r)
 	data, err := res.MarshalBER(ber.WithoutBERReplay())
 	if err != nil {
@@ -288,6 +315,9 @@ func (s *SendAuthenticationInfo) Marshal() ([]byte, error) {
 
 // Marshal encodes SendAuthenticationInfoRes (opCode 56) into BER-encoded bytes.
 func (s *SendAuthenticationInfoRes) Marshal() ([]byte, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	res, err := convertSendAuthenticationInfoResToRes(s)
 	if err != nil {
 		return nil, fmt.Errorf("converting SendAuthenticationInfoRes: %w", err)
@@ -316,6 +346,9 @@ func (s *SendAuthenticationInfoV2) Marshal() ([]byte, error) {
 // Marshal encodes the v2 AuthenticationSetList (GSM 09.02 V4.19.1 §14.7.1)
 // using the source edition's BER profile (§14.1.1).
 func (s *SendAuthenticationInfoV2Res) Marshal() ([]byte, error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	list := convertSendAuthenticationInfoV2ResToRes(s)
 	data, err := phase2.MarshalBERSendAuthenticationInfoRes(list, ber.WithoutBERReplay())
 	if err != nil {
@@ -339,6 +372,9 @@ func (c *CancelLocation) Marshal() ([]byte, error) {
 
 // Marshal encodes CancelLocationRes (opCode 3) into BER-encoded bytes.
 func (r *CancelLocationRes) Marshal() ([]byte, error) {
+	if r == nil {
+		return nil, ErrNilArgument
+	}
 	res := convertCancelLocationResToWire(r)
 	data, err := res.MarshalBER(ber.WithoutBERReplay())
 	if err != nil {

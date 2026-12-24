@@ -152,6 +152,7 @@ func berSeeds(tb testing.TB) [][]byte {
 // reasons include receiver mappings and deliberate decode leniency:
 var strictEncodeErrors = []error{
 	// Sender-only cross-field and address constraints.
+	ErrSriSmInvalidSmRpSmea,
 	ErrMoFsmAddresses,
 	ErrMtFsmAddresses,
 	ErrCorrelationIDFields,

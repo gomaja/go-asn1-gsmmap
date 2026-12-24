@@ -3239,6 +3239,7 @@ const (
 	MapErrorCallBarred                    MapErrorCode = gsm_map.CallBarred
 	MapErrorFacilityNotSupported          MapErrorCode = gsm_map.FacilityNotSupported
 	MapErrorAbsentSubscriber              MapErrorCode = gsm_map.AbsentSubscriber
+	MapErrorSMDeliveryFailure             MapErrorCode = gsm_map.SmDeliveryFailure
 	MapErrorSystemFailure                 MapErrorCode = gsm_map.SystemFailure
 	MapErrorDataMissing                   MapErrorCode = gsm_map.DataMissing
 	MapErrorUnexpectedDataValue           MapErrorCode = gsm_map.UnexpectedDataValue
@@ -3246,6 +3247,28 @@ const (
 	MapErrorUnknownAlphabet               MapErrorCode = gsm_map.UnknownAlphabet
 	MapErrorUSSDBusy                      MapErrorCode = gsm_map.UssdBusy
 )
+
+// SMEnumeratedDeliveryFailureCause is the mandatory cause in
+// SM-DeliveryFailureCause (3GPP TS 29.002 V19.1.0 §17.7.7).
+type SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCause
+
+const (
+	SMEnumeratedDeliveryFailureCauseMemoryCapacityExceeded    SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseMemoryCapacityExceeded
+	SMEnumeratedDeliveryFailureCauseEquipmentProtocolError    SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseEquipmentProtocolError
+	SMEnumeratedDeliveryFailureCauseEquipmentNotSMEquipped    SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseEquipmentNotSMEquipped
+	SMEnumeratedDeliveryFailureCauseUnknownServiceCentre      SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseUnknownServiceCentre
+	SMEnumeratedDeliveryFailureCauseScCongestion              SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseScCongestion
+	SMEnumeratedDeliveryFailureCauseInvalidSMEAddress         SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseInvalidSMEAddress
+	SMEnumeratedDeliveryFailureCauseSubscriberNotSCSubscriber SMEnumeratedDeliveryFailureCause = gsm_map.SMEnumeratedDeliveryFailureCauseSubscriberNotSCSubscriber
+)
+
+// SMDeliveryFailureCause carries the parameter of sm-DeliveryFailure
+// (3GPP TS 29.002 V19.1.0 §§17.6.6, 17.7.7). An empty DiagnosticInfo omits
+// SignalInfo. A present value contains 1 to 200 octets (§17.7.8).
+type SMDeliveryFailureCause struct {
+	Cause          SMEnumeratedDeliveryFailureCause
+	DiagnosticInfo HexBytes
+}
 
 // AbsentSubscriberDiagnosticSM is the wrapper-level named type for
 // the AbsentSubscriberDiagnosticSM diagnostic carried by SRI-SM and
@@ -4727,6 +4750,7 @@ var (
 	ErrDeferredmtLrDataLocationInfoRequiresRestart    = errors.New("deferredmt-lrData: LcsLocationInfo may be included only with TerminationCause mt-lrRestart per 3GPP TS 29.002 V19.1.0 §17.7.13")
 	ErrSLRResRoutingIdentifiersMutuallyExclusive      = errors.New("subscriberLocationReportRes: NaESRK and NaESRD are mutually exclusive per 3GPP TS 29.002 V19.1.0 §17.7.13")
 
+	ErrSMDeliveryFailureParameterMissing     = errors.New("sm-DeliveryFailure: mandatory parameter missing per 3GPP TS 29.002 V19.1.0 §§17.1.2, 17.6.6")
 	ErrRoamingNotAllowedParameterMissing     = errors.New("roamingNotAllowed: mandatory parameter missing per 3GPP TS 29.002 V19.1.0 §17.1.2 and §17.6.6")
 	ErrExtGeographicalInformationInvalidData = errors.New("lcs: received ExtGeographicalInformation is invalid data per 3GPP TS 29.002 V19.1.0 §17.7.13")
 	ErrAddGeographicalInformationInvalidData = errors.New("lcs: received AddGeographicalInformation is invalid data without a valid ExtGeographicalInformation per 3GPP TS 29.002 V19.1.0 §17.7.13")
@@ -4914,6 +4938,7 @@ var (
 
 	ErrSriSmMissingMSISDN               = errors.New("sriSm: MSISDN is empty")
 	ErrSriSmMissingServiceCentreAddress = errors.New("sriSm: ServiceCentreAddress is empty")
+	ErrSriSmInvalidSmRpSmea             = errors.New("sriSm: invalid SM-RP-SMEA address")
 	ErrSriSmInvalidSmRpMti              = errors.New("sriSm: SmRpMti must be 0 (SMS Deliver) or 1 (SMS Status Report); 3GPP TS 29.002 V19.1.0 §17.7.6 reserves 2..10, which a receiver discards")
 	ErrSriSmResMissingNetworkNodeNumber = errors.New("sriSmRes: LocationInfoWithLMSI.NetworkNodeNumber is empty")
 

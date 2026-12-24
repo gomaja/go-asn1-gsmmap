@@ -3,8 +3,26 @@ package gsmmap
 import (
 	"fmt"
 
+	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map"
 	"github.com/gomaja/go-asn1/telecom/ss7/gsm_map/runtime/ber"
 )
+
+// Marshal encodes SM-DeliveryFailureCause (TS 29.002 V19.1.0 §17.7.7).
+func (p *SMDeliveryFailureCause) Marshal() ([]byte, error) {
+	if p == nil {
+		return nil, ErrReturnErrorParameterNil
+	}
+	wire := gsm_map.SMDeliveryFailureCause{SmEnumeratedDeliveryFailureCause: p.Cause}
+	if len(p.DiagnosticInfo) > 0 {
+		info := gsm_map.SignalInfo(p.DiagnosticInfo)
+		wire.DiagnosticInfo = &info
+	}
+	data, err := wire.MarshalBER(ber.WithoutBERReplay())
+	if err != nil {
+		return nil, fmt.Errorf("encoding SMDeliveryFailureCause: %w", err)
+	}
+	return data, nil
+}
 
 // Marshal encodes AbsentSubscriberSMParam as a ReturnError parameter.
 func (p *AbsentSubscriberSMParam) Marshal() ([]byte, error) {

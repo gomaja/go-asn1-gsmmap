@@ -338,6 +338,9 @@ func convertWireToTriplets(list *gsm_map.TripletList) []AuthenticationTriplet {
 
 // convertSendAuthenticationInfoV2ToArg encodes the v2 bare IMSI.
 func convertSendAuthenticationInfoV2ToArg(s *SendAuthenticationInfoV2) (*phase2.BERValue[phase2.SendAuthenticationInfoArg], error) {
+	if s == nil {
+		return nil, ErrNilArgument
+	}
 	imsi, err := encodeIdentityDigits(identityIMSI, s.IMSI)
 	if err != nil {
 		return nil, fmt.Errorf(errEncodingIMSI, err)

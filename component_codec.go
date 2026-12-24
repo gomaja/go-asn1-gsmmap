@@ -54,15 +54,16 @@ func componentContextName(acn OID) (string, int, error) {
 	if _, err := asn1runtime.ParseObjectIdentifier(string(acn)); err != nil {
 		return "", 0, fmt.Errorf("%w: %q: %w", ErrNotMAPApplicationContext, acn, err)
 	}
-	arcs := strings.Split(string(acn), ".")
-	if len(arcs) != 8 || strings.Join(arcs[:6], ".") != "0.4.0.0.1.0" {
+	suffix, ok := strings.CutPrefix(string(acn), "0.4.0.0.1.0.")
+	family, versionText, found := strings.Cut(suffix, ".")
+	if !ok || !found || strings.Contains(versionText, ".") {
 		return "", 0, fmt.Errorf("%w: %q", ErrNotMAPApplicationContext, acn)
 	}
-	version, err := strconv.Atoi(arcs[7])
+	version, err := strconv.Atoi(versionText)
 	if err != nil || version < 1 {
 		return "", 0, fmt.Errorf("%w: invalid version in %q", ErrNotMAPApplicationContext, acn)
 	}
-	return arcs[6], version, nil
+	return family, version, nil
 }
 
 // ComponentCodec decodes and encodes the parameters of one dialogue's components.

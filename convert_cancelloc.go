@@ -115,6 +115,9 @@ func validateCancelLocation(c *CancelLocation) error {
 // convertCancelLocationToArg converts the public CancelLocation into the
 // wire-level gsm_map.CancelLocationArg.
 func convertCancelLocationToArg(c *CancelLocation) (*gsm_map.CancelLocationArg, error) {
+	if c == nil {
+		return nil, ErrNilArgument
+	}
 	if err := validateCancelLocation(c); err != nil {
 		return nil, err
 	}

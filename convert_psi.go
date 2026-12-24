@@ -9,6 +9,9 @@ import (
 // --- ProvideSubscriberInfo (opCode 70) ---
 
 func convertProvideSubscriberInfoToArg(p *ProvideSubscriberInfo) (*gsm_map.ProvideSubscriberInfoArg, error) {
+	if p == nil {
+		return nil, ErrNilArgument
+	}
 	imsiBytes, err := encodeIdentityDigits(identityIMSI, p.IMSI)
 	if err != nil {
 		return nil, fmt.Errorf(errEncodingIMSI, err)

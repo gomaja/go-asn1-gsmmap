@@ -26,25 +26,29 @@ import (
 //	MapErrorCallBarred                    (13) → *CallBarredParam
 //	MapErrorFacilityNotSupported          (21) → *FacilityNotSupParam
 //	MapErrorAbsentSubscriber              (27) → *AbsentSubscriberParam
+//	MapErrorSMDeliveryFailure             (32) → *SMDeliveryFailureCause
 //	MapErrorSystemFailure                 (34) → *SystemFailureParam
 //	MapErrorDataMissing                   (35) → *DataMissingParam
 //	MapErrorUnexpectedDataValue           (36) → *UnexpectedDataParam
 //	MapErrorUnauthorizedRequestingNetwork (52) → *UnauthorizedRequestingNetworkParam
 //
 // Each returned type has a Marshal method for encoding a ReturnError parameter.
-// All listed errors except roamingNotAllowed may carry no parameter
+// All listed errors except roamingNotAllowed and sm-DeliveryFailure may omit the parameter
 // (3GPP TS 29.002 V19.1.0 §17.6.6).
 //
 // unknownAlphabet (71) and ussd-Busy (72) have no parameter. For them, for
 // any error code not listed above, and when an optional parameter is empty,
-// the result is (nil, nil). An empty roamingNotAllowed parameter instead
-// returns ErrRoamingNotAllowedParameterMissing: it is semantically mandatory
+// the result is (nil, nil). Missing mandatory parameters return
+// ErrRoamingNotAllowedParameterMissing or ErrSMDeliveryFailureParameterMissing
 // (3GPP TS 29.002 V19.1.0 §17.1.2 and §17.6.6). The dialogue owner constructs
 // the TCAP reject with problem code "Mistyped parameter" if the dialogue still
 // exists, as required by §17.1.2 NOTE 2.
 func ParseReturnErrorParameter(errorCode MapErrorCode, data []byte) (any, error) {
 	if len(data) == 0 {
-		if errorCode == MapErrorRoamingNotAllowed {
+		switch errorCode {
+		case MapErrorSMDeliveryFailure:
+			return nil, ErrSMDeliveryFailureParameterMissing
+		case MapErrorRoamingNotAllowed:
 			return nil, fmt.Errorf("decoding RoamingNotAllowedParam: %w", ErrRoamingNotAllowedParameterMissing)
 		}
 		return nil, nil
@@ -68,6 +72,16 @@ func ParseReturnErrorParameter(errorCode MapErrorCode, data []byte) (any, error)
 		return dispatched(parseFacilityNotSupParam(data))
 	case MapErrorAbsentSubscriber:
 		return dispatched(parseAbsentSubscriberParam(data))
+	case MapErrorSMDeliveryFailure:
+		var wire gsm_map.SMDeliveryFailureCause
+		if err := wire.UnmarshalBER(data); err != nil {
+			return nil, fmt.Errorf("decoding SMDeliveryFailureCause: %w", err)
+		}
+		param := &SMDeliveryFailureCause{Cause: wire.SmEnumeratedDeliveryFailureCause}
+		if wire.DiagnosticInfo != nil {
+			param.DiagnosticInfo = HexBytes(*wire.DiagnosticInfo)
+		}
+		return param, nil
 	case MapErrorSystemFailure:
 		return dispatched(parseSystemFailureParam(data))
 	case MapErrorDataMissing:

@@ -10,6 +10,9 @@ import (
 // --- UpdateLocation ---
 
 func convertUpdateLocationToArg(u *UpdateLocation) (*gsm_map.UpdateLocationArg, error) {
+	if u == nil {
+		return nil, ErrNilArgument
+	}
 	// imsi, msc-Number and vlr-Number are mandatory in UpdateLocationArg
 	// (3GPP TS 29.002 V19.1.0 §17.7.1). An empty IMSI fails in
 	// encodeIdentityDigits with identity.ErrEmpty.

@@ -28,6 +28,9 @@ func WithTolerance(violations *[]Violation) ParseOption {
 }
 
 func makeParseConfig(opts []ParseOption) (*parseConfig, error) {
+	if len(opts) == 0 {
+		return nil, nil
+	}
 	config := &parseConfig{}
 	for _, opt := range opts {
 		if opt == nil {
@@ -41,14 +44,14 @@ func makeParseConfig(opts []ParseOption) (*parseConfig, error) {
 }
 
 func (config *parseConfig) decodeOptions() []ber.DecodeOption {
-	if config.violations == nil {
+	if config == nil || config.violations == nil {
 		return nil
 	}
 	return []ber.DecodeOption{ber.WithTolerance(&config.log)}
 }
 
 func (config *parseConfig) publish() {
-	if config.violations != nil {
+	if config != nil && config.violations != nil {
 		*config.violations = append(*config.violations, config.log.Snapshot()...)
 	}
 }
