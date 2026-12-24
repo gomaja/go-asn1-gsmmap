@@ -657,10 +657,15 @@ func TestParseRestrictedOpenValueSentinel(t *testing.T) {
 			"300d04069113265476f8be031b01ff",
 			"301d301ba419a51730158001018202f121b10ca00a300806032a03041b01ff", true},
 		// Payload 3=2+1; response contents: 22=19+3, 13=10+3, 29=26+3 octets.
-		{"GraphicString unchecked control",
+		{"GraphicString invalid octet",
 			"301604069113265476f8300ca00a300806032a03041901ff",
 			"300d04069113265476f8be031901ff",
-			"301d301ba419a51730158001018202f121b10ca00a300806032a03041901ff", true},
+			"301d301ba419a51730158001018202f121b10ca00a300806032a03041901ff", false},
+		// Payload 3=2+1; response contents: 22=19+3, 13=10+3, 29=26+3 octets.
+		{"GraphicString valid ASCII",
+			"301604069113265476f8300ca00a300806032a0304190141",
+			"300d04069113265476f8be03190141",
+			"301d301ba419a51730158001018202f121b10ca00a300806032a0304190141", true},
 		// Payload 3=2+1; response contents: 22=19+3, 13=10+3, 29=26+3 octets.
 		{"TeletexString unchecked control",
 			"301604069113265476f8300ca00a300806032a03041401ff",
@@ -672,10 +677,15 @@ func TestParseRestrictedOpenValueSentinel(t *testing.T) {
 			"300d04069113265476f8be031501ff",
 			"301d301ba419a51730158001018202f121b10ca00a300806032a03041501ff", true},
 		// Payload 3=2+1; response contents: 22=19+3, 13=10+3, 29=26+3 octets.
-		{"ObjectDescriptor unchecked control",
+		{"ObjectDescriptor invalid octet",
 			"301604069113265476f8300ca00a300806032a03040701ff",
 			"300d04069113265476f8be030701ff",
-			"301d301ba419a51730158001018202f121b10ca00a300806032a03040701ff", true},
+			"301d301ba419a51730158001018202f121b10ca00a300806032a03040701ff", false},
+		// Payload 3=2+1; response contents: 22=19+3, 13=10+3, 29=26+3 octets.
+		{"ObjectDescriptor valid ASCII",
+			"301604069113265476f8300ca00a300806032a0304070141",
+			"300d04069113265476f8be03070141",
+			"301d301ba419a51730158001018202f121b10ca00a300806032a0304070141", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, position := range []struct {
