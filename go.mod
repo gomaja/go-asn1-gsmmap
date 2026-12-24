@@ -3,8 +3,8 @@ module github.com/gomaja/go-asn1-gsmmap
 go 1.26.9
 
 require (
-	github.com/gomaja/go-3gpp-identity v0.0.0-20261015070659-866133e946dc
-	github.com/gomaja/go-asn1 v0.0.0-20261224002031-d35a39c297b7
+	github.com/gomaja/go-3gpp-identity v0.0.0-20261224074428-a959dcb07fa0
+	github.com/gomaja/go-asn1 v0.0.0-20261224092944-a128d6a6b4e6
 	github.com/gomaja/go-gad v0.0.0-20261223025257-722f4ffd3ff0
 	github.com/gomaja/go-sms v0.0.0-20261223000457-46043c0a60e9
 	github.com/gomaja/go-tbcd v0.0.0-20261223024501-827883371843
