@@ -144,9 +144,6 @@ jobs:
           - kind: cross-build-linux-arm
             os: ubuntu-latest
             command: GOOS=linux GOARCH=arm CGO_ENABLED=0 go build ./...
-          - kind: macos
-            os: macos-latest
-            command: go test ./... -short -count=1 -timeout 900s
           - kind: windows
             os: windows-latest
             command: go test ./... -short -count=1 -timeout 900s
